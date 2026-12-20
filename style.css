@@ -109,10 +109,7 @@ em{font:600 12px/1.1 sans-serif;font-style:normal;display:inline-flex;padding:4p
 #land{position:absolute;inset:0;background-size:100% 100%;pointer-events:none;filter:brightness(.87) saturate(.88)}
 #land:after{content:"";position:absolute;inset:-1px;box-shadow:inset 0 0 55px 12px #102723,inset 0 0 6px 3px #112829}
 #roads,#pins{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
-#roads path{fill:none;stroke:#37231293;stroke-width:4px;stroke-linecap:round}
-#roads .trail{stroke:#f5dec29c;stroke-width:2;stroke-dasharray:5 5}#roads .inner.trail{stroke:#8fecd4}
-#roads .reach{stroke-width:6}#roads .trail.reach{stroke:#ffdb91;stroke-width:3.5;stroke-dasharray:9 6;animation:road 1.5s linear infinite}
-@keyframes road{100%{stroke-dashoffset:-30}}
+#roads path{fill:none;stroke:#49321f9e;stroke-width:2.25px;stroke-linecap:round;stroke-dasharray:4 5}
 .pin{width:78px;height:78px;position:absolute;transform:translate(-50%,-52%) scale(var(--scale));display:flex;flex-direction:column;gap:0;pointer-events:auto;border:0;background:none;padding:0;overflow:visible;touch-action:none;filter:drop-shadow(0 3px 4px #1d1f16a6);text-shadow:0 1px 2px #111}
 .pin>*{pointer-events:none}.pin .castle{width:47px;height:35px}.pin.capital .castle{width:53px;height:40px}
 .flag{display:inline-grid;place-items:center;height:36px;width:29px;background:linear-gradient(115deg,#ffffff20,transparent 64%,#030d124f),var(--flag);color:#fff4d9;font:700 16px var(--serif);border:1px solid #efd695b8;text-shadow:0 1px 3px #1b0d04;clip-path:polygon(0 0,100% 0,100% 100%,50% 87%,0 100%);padding-bottom:4px;flex:none;border-radius:2px}
@@ -573,3 +570,41 @@ input[type=range]{min-height:44px}
  .start .titleNav{width:100%;margin-inline:0;grid-template-columns:repeat(3,minmax(0,1fr))}
  .start .titleNav button{font-size:12px;gap:4px;padding-inline:2px}
 }
+
+/* 4.2 · 금룡 운문과 전장 */
+.namePick{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px;margin-bottom:7px}
+.namePick #newName{font:700 17px var(--serif);color:#ffe8b5;padding:7px 8px;margin:0}
+.namePick .reroll{padding:5px 8px;gap:4px;font-size:13px;background:linear-gradient(#563427,#351b1b);color:#ffda94;border:1px solid #b48a54}
+.namePick .ic{width:17px}
+.character .lordInfo .grow{min-width:0}
+@media(max-width:360px){.namePick .reroll{padding:4px;font-size:12px}.namePick .ic{display:none}.character .lordInfo{gap:8px}}
+#sheet{border:0;border-radius:5px;padding:5px;box-shadow:0 16px 65px #000c,0 0 0 1px #21150a;background:#071f21}
+#sheet:before{content:"";position:absolute;inset:0;pointer-events:none;border-image:url("art/imperial.webp") 175 fill / 42px stretch}
+#sheet>.inside,#sheet>header,#sheet>footer{position:relative}
+#sheet>header{margin:0 6px;padding:9px 15px;border-bottom:1px solid #b99059;background:linear-gradient(90deg,transparent,#5b201ddd 25%,#70291fe8 50%,#4c1e1bd9 75%,transparent)}
+#sheet>header h2{font-size:clamp(17px,5vw,21px);letter-spacing:.015em;margin-left:2px}
+#sheet>footer{background:linear-gradient(#0d2022c9,#06161655);border-top:1px solid #a7855766;padding:10px 15px calc(12px + var(--sab))}
+#sheet>.inside{scrollbar-width:thin;scrollbar-color:#ae885988 transparent}
+#sheet:after{content:"";position:absolute;inset:0;pointer-events:none;z-index:10;border-image:url("art/imperial.webp") 175 / 29px stretch;mask:linear-gradient(black 0 5px,transparent 5px calc(100% - 5px),black calc(100% - 5px)),linear-gradient(90deg,black 5px,transparent 5px calc(100% - 5px),black calc(100% - 5px)),radial-gradient(circle at 0 0,black 17px,transparent 18px),radial-gradient(circle at 100% 0,black 17px,transparent 18px),radial-gradient(circle at 100% 100%,black 17px,transparent 18px),radial-gradient(circle at 0 100%,black 17px,transparent 18px)}
+.title .start .glass,.title .titleNav,.turn .quiet,#commands button:not(.active,:disabled){border:0;border-radius:3px;border-image:url("art/imperial.webp") 175 fill / 17px stretch;color:#ffe2a7;text-shadow:0 2px 3px #000}
+.title .start .glass,.title .titleNav{border-image-width:23px}
+.versus.theater,.scHead.theater{background:linear-gradient(90deg,#071418db,#08141672,#071419db),var(--scene) center 28%/cover;border:1px solid #c89b58aa;border-radius:5px;text-shadow:0 2px 4px #000;color:#ffe7b8}
+.versus.theater{padding:13px 9px;min-height:78px}
+.scHead.theater{padding:10px 8px;margin:-6px -6px 6px}
+.theater small{color:#fff5db}
+#combat{background:linear-gradient(180deg,#07131942,transparent 35%,#0713192b),radial-gradient(ellipse,#1e1a1008 30%,#0a131752 105%),var(--ground) center/100% 100%,#5b4c36}
+#combat:after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 18px #180d0699,inset 0 0 0 1px #b99760}
+@media(max-width:360px){
+ #sheet>header{padding-inline:10px}
+ #sheet>header h2{gap:5px}
+ #sheet>.inside{padding-inline:10px}
+ #sheet>footer{padding-inline:10px}
+}
+#roads path{stroke:#39230ece;stroke-width:2.4px;stroke-dasharray:4 6;filter:drop-shadow(0 1px 0 #ffde9e88)}
+#commands button:not(.active,:disabled){border-image-width:12px}
+#commands button.ready:not(:disabled){border-image:none;background:linear-gradient(#a86921,#773513);color:#fff1bc;box-shadow:inset 0 0 0 1px #f9da99}
+#combat:has(.wallBar){display:grid;grid-template-rows:27px minmax(0,1fr);background-position:center bottom;background-size:100% calc(100% - 27px);background-repeat:no-repeat}
+#combat .wallBar{position:static;transform:none;grid-row:1;grid-column:1;max-width:100%;justify-content:center;gap:10px;border-radius:0;border-width:0 0 1px;background:#162227}
+#combat .wallBar .wbTrack{width:48%}
+#combat:has(.wallBar) #plain{grid-row:2;grid-column:1;min-height:0;min-width:0}
+#combat #warMsg{top:37%;z-index:4}
