@@ -516,3 +516,60 @@ input[type=range]{min-height:44px}
 #nowMusic{font-size:14px;color:#a5e5ce;text-align:center;margin:14px 0 0}
 #sheet .suggestion:has(.stopReason){opacity:1;background:#17212c}
 .stopReason{color:#ffc18e;font-weight:bold;white-space:normal;line-height:1.5}
+
+/* 4.1 · 도시 지표와 명령 미리보기 */
+.gauge,.scaleKey{--filled:linear-gradient(#80e1ce,#36a995);--gain:repeating-linear-gradient(120deg,#ffe18f 0 4px,#e9a548 4px 7px);--loss:repeating-linear-gradient(120deg,#ffac91 0 4px,#e66955 4px 7px)}
+.gauge{display:flex;position:relative;overflow:hidden;background:#08141c;height:10px;border-radius:3px;box-shadow:0 0 0 1px #d5bd892e,inset 0 2px 3px #0006}
+.gauge i{display:block;flex:none}
+.gauge .held,.scaleKey span:before{background:var(--filled)}
+.gauge .pending,.scaleKey span:nth-child(2):before{background:var(--gain)}
+.gauge .loss,.scaleKey span:nth-child(3):before{background:var(--loss)}
+.gauge .earned{background:#afffe4;box-shadow:inset 1px 0 #fff}
+.gauge:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,transparent 0 calc(20% - 1px),#02131866 calc(20% - 1px) 20%)}
+.metric .gauge,.grow>.gauge{height:5px;margin:5px 0 2px}
+.metric .gauge{width:78%;justify-self:center}
+.dataStrip .metric .gauge{height:4px;margin:2px 0 0}
+.scaleKey,.scaleKey span,.scaleTitle,.scaleDetail,.scalePrice,.scalePrice span{display:flex;align-items:center}
+.scaleKey{gap:12px;margin:0 1px 8px;color:#d0dddf;font:12px sans-serif}
+.scaleKey span{gap:5px}
+.scaleKey span:before{content:"";width:10px;height:10px;border-radius:2px}
+.scaleKey b,.scaleValue{margin-left:auto}
+.scaleKey b{color:#dabf92;font-weight:500}
+.scaleOp,.scorePanel{width:100%;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin:0 0 7px;padding:10px 12px;border-radius:6px;border:1px solid #bc985c85;background:linear-gradient(110deg,#254350,#142c37 65%,#162934);box-shadow:inset 3px 0 #ccab70,inset 0 1px #ffffff12,0 3px 6px #0003;color:#f4eee0;text-align:left;white-space:normal;font-variant-numeric:tabular-nums}
+.scaleTitle{gap:7px;font:700 16px var(--serif);color:#ffe3ae}
+.scaleTitle>.ic{width:25px;height:25px;padding:3px;color:#ffda91;background:#11202a;border:1px solid #c6a06499;border-radius:50%}
+.scaleValue{font:500 14px sans-serif;color:#c0e6df;white-space:nowrap}
+.scaleValue b{color:#fff;font-size:16px}
+.scaleValue strong{display:inline-block;padding:3px 6px;color:#ffe09a;background:#593e1e;border-radius:4px}
+.scaleDetail{justify-content:space-between;gap:5px;color:#c5d7db;font:12px/1.4 sans-serif;word-break:keep-all}
+.scalePrice{flex:none;font-size:13px;gap:7px}
+.scalePrice .ic{margin-right:3px;width:15px;height:15px}
+.scaleOp:disabled{opacity:1;filter:none}
+.scaleOp.isDone{border-color:#518980;background:#163337;box-shadow:inset 3px 0 #60bea6}
+.isDone .scaleValue strong{color:#aaffea;background:#25544f}
+.scaleOp.blocked{background:#1b2833;box-shadow:inset 3px 0 #986659}
+.blocked .scaleDetail,.scaleRow strong{color:#ffb59d}
+.scorePanel{margin:12px 0;gap:13px;padding:15px}
+.scaleRow{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;font:14px sans-serif}
+.scaleRow>span:last-child{min-width:62px;text-align:right}
+.scaleRow small{color:#adc3c8}
+.scaleRow strong{margin-left:3px}
+@media(max-width:370px){
+ .scaleOp{padding:9px;gap:7px}
+ .scaleTitle{font-size:14px;gap:4px}
+ .scaleTitle>.ic{width:21px;height:21px}
+ .scaleValue,.scalePrice{font-size:12px}
+ .scaleValue b{font-size:14px}
+ .scaleKey{font-size:11px;gap:8px}
+}
+@media(prefers-reduced-motion:no-preference){.gauge .earned{animation:earnedFlash .6s ease-out}}
+@keyframes earnedFlash{from{background:#fff3ac;box-shadow:0 0 10px #fff3ac}}
+.start{grid-template-columns:minmax(0,1fr)}
+.start>*,.start button,.start .big small{min-width:0}
+.start>.big{flex-direction:column;gap:2px;padding:6px 26px}
+.start>.big small{max-width:100%;font-size:12px}
+@media(max-width:430px){
+ .start{width:92vw}
+ .start .titleNav{width:100%;margin-inline:0;grid-template-columns:repeat(3,minmax(0,1fr))}
+ .start .titleNav button{font-size:12px;gap:4px;padding-inline:2px}
+}

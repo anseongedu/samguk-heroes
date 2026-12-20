@@ -646,10 +646,12 @@ function orderShift(i,gov){
  const c=city(i)
  return clamp(Math.round((orderTarget(i,gov)-c.order)/5),-3,4)
 }
-function forecast(i,gov){
- const c=city(i),st=gov&&c.h.includes(gov)?gov:steward(i),ct=courtTotals(S.me),m=(.6+c.order/210)*(.94+ability(st,3)/500)*(1+(rankOf(st)?.dom||0))
+function forecast(i,gov,c=city(i)){
+ const st=gov&&c.h.includes(gov)?gov:steward(i),ct=courtTotals(S.me),m=(.6+c.order/210)*(.94+ability(st,3)/500)*(1+(rankOf(st)?.dom||0))
  return {money:round((345+c.com*6.4)*m*(1+ct.gold)*techFactor(1)),food:round((485+c.ag*13.8)*m*(1+ct.food)*techFactor(0)),pay:c.h.reduce((n,id)=>n+18+(rankOf(id)?.sal||0)+(advisorId(c.o)===id?30:0),0),consume:round(c.n*.037*techFactor(6)),order:orderShift(i,gov)}
 }
+const workHistory=new WeakMap()
+const drillLoss=(v,n,floor)=>clamp(v-floor,0,n)
 function recordWork(i,k,auto=false){
  if(!ours(i)||!Object.hasOwn(operation,k))return ''
  const {g,r,why,id,name,amt}=opCalc(k,i)
@@ -658,9 +660,16 @@ function recordWork(i,k,auto=false){
  if(civil.includes(k))c.used[k]=S.turn
  if(k==='buy')S.rice+=amt
  else if(k==='sell')S.gold+=amt
- else c[k]+=amt
+ else {
+   const before=c[k]
+   c[k]+=amt
+   if(k!=='n'){
+     if(!workHistory.has(c))workHistory.set(c,{})
+     workHistory.get(c)[k]={turn:S.turn,before,after:c[k]}
+   }
+ }
  if(["com","ag","order","wall"].includes(k))S.civilPoints=(S.civilPoints||0)+amt
- if(k==='n'){c.order-=9;c.dr=Math.max(20,c.dr-5)}
+ if(k==='n'){c.order-=9;c.dr-=drillLoss(c.dr,5,20)}
  gain(id)
  return (auto?'위임 · ':'')+wn(i)+' · '+name+' +'+fmt(amt)
 }
@@ -1285,7 +1294,19 @@ function checkNewState(s){
 let view={x:0,y:0,z:2},blockClick=0,winW=0,winH=0
 const pts=new Map
 const costNum=n=>n>=100000?(n/10000).toFixed(1)+'만':fmt(n)
-function metric(k,v,cl=''){return '<div class="metric '+cl+'"><small>'+k+'</small><b>'+v+'</b></div>'}
+const scoreNames={ag:'농업',com:'상업',order:'민심',wall:'성벽',dr:'훈련'}
+function gauge(v,delta=0,recent=0){
+ const cur=clamp(Number(v)||0,0,100),end=clamp(cur+delta,0,100),mid=Math.min(cur,end),base=Math.max(0,mid-recent)
+ const part=(width,cls)=>width>0?'<i class="'+cls+'" style="width:'+width+'%"></i>':''
+ return '<span class="gauge" aria-hidden="true">'+part(base,'held')+part(mid-base,'earned')+part(Math.abs(end-cur),delta<0?'loss':'pending')+'</span>'
+}
+function scaleKey(army=false){
+ return '<div class="scaleKey"><span>현재</span><span>상승 예정</span>'+(army?'<span>감소 예정</span>':'')+'<b>100 만점</b></div>'
+}
+function scaleRow(name,v,d=0){
+ return '<span class="scaleRow"><b>'+name+'</b>'+gauge(v,d)+'<span>'+v+(d?' → '+(v+d)+' <strong>'+signed(d)+'</strong>':'<small> / 100</small>')+'</span></span>'
+}
+function metric(k,v,cl=''){return '<div class="metric '+cl+'"><small>'+k+'</small><b>'+v+'</b>'+(Object.values(scoreNames).includes(k)&&Number.isFinite(v)?gauge(v):'')+'</div>'}
 function resHud(){
  return '<div class="wealth">'+metric(ic('gold')+'금',costNum(S.gold),'gold')+metric(ic('rice')+'군량',costNum(S.rice),'rice')+metric(ic('scroll')+'명령',S.ap+'<small>/'+maxAP()+'</small>')+'</div>'
 }
@@ -1380,7 +1401,7 @@ actions.nation=()=>{
 actions.log=()=>sheet('군정 기록',S.log.map(([d,m])=>'<p class="entry"><small>'+d+'</small>'+m+'</p>').join(''))
 actions.info=()=>{
  const c=city(S.sel),i=S.sel
- sheet(wn(i)+' 정보','<div class="scenery" style="background-image:url('+art.town+')"></div>'+head(faction(c.o),terrain(i)) +row(metric('병력',fmt(c.n)),metric('무장',c.h.length),metric('재야',c.free.length),metric('훈련',c.dr))+row(metric('농업',c.ag),metric('상업',c.com),metric('성벽',c.wall),metric('민심',c.order))+(ours(i)?head('도시 운영',policyNames[c.policy])+sub('태수 '+offName(steward(i))+' · 월 생산 금 '+fmt(forecast(i).money)+' / 군량 '+fmt(forecast(i).food)+' · 월 민심 '+signed(orderShift(i))+' · 발견된 재야 '+c.free.length+'명'):'')+head('인접 도시')+adj[i].map(j=>cityLine(j)).join(''),row(btn('officers','소속 무장'),btn('march',ours(i)?'출진':'공략','primary')))
+ sheet(wn(i)+' 정보','<div class="scenery" style="background-image:url('+art.town+')"></div>'+head(faction(c.o),terrain(i)) +row(metric('병력',fmt(c.n)),metric('무장',c.h.length),metric('재야',c.free.length))+'<div class="scorePanel">'+Object.entries(scoreNames).map(([k,n])=>scaleRow(n,c[k])).join('')+'</div>'+(ours(i)?head('도시 운영',policyNames[c.policy])+sub('태수 '+offName(steward(i))+' · 월 생산 금 '+fmt(forecast(i).money)+' / 군량 '+fmt(forecast(i).food)+' · 월 민심 '+signed(orderShift(i))+' · 발견된 재야 '+c.free.length+'명'):'')+head('인접 도시')+adj[i].map(j=>cityLine(j)).join(''),row(btn('officers','소속 무장'),btn('march',ours(i)?'출진':'공략','primary')))
 }
 actions.officers=()=>{
  const c=city(S.sel)
@@ -1412,9 +1433,9 @@ function pay(g=0,r=0){
  if(why){toast(why);return false}
  S.ap--;S.gold-=g;S.rice-=r;S.tip=0;return true
 }
-function done(msg,back=null){
+function done(msg,back=null,stay=false){
  note(msg);saveGame();keepScroll=panel.querySelector('.inside')?.scrollTop??null;hide();paintWorld()
- if(back&&S.ap)back()
+ if(back&&(S.ap||stay))back()
  toast(msg)
 }
 const operation={
@@ -1435,16 +1456,36 @@ function opCalc(key,i=S.sel){
  return {icon,name,g,r,id,amt,why,note,rank:rankOf(id)}
 }
 function opt(key){
- const {icon,name,g,r,amt,why,note,rank}=opCalc(key)
+ const {icon,name,g,r,amt,why,note,rank}=opCalc(key),c=city(S.sel)
+ if(scoreNames[key]||key==='n'){
+   const v=c[key],rec=workHistory.get(c)?.[key]
+   const recent=rec?.turn===S.turn&&rec.after===v?v-rec.before:0
+   const n=key==='n',max=!n&&v>=100,used=civil.includes(key)&&c.used[key]===S.turn
+   const cost=max||used?'<b class="jade">'+(max?'최대':'✓ 완료')+'</b>':(g?money(g):'')+(r?rice(r):'')
+   const d=why?0:amt
+   let hint=why||note
+   if(!why&&['ag','com','order'].includes(key)){
+     const old=forecast(S.sel),next=forecast(S.sel,undefined,{...c,[key]:v+d})
+     hint='월 생산 예상 · '+[key!=='ag'?'금 +'+fmt(next.money-old.money):'',key!=='com'?'군량 +'+fmt(next.food-old.food):''].filter(Boolean).join(' · ')
+   }
+   if(!why&&rank&&civil.includes(key))hint+=' · '+rank.name+' 보좌'
+   if(!why&&key==='order')hint+=' · 월 민심 '+signed(orderShift(S.sel))
+   const values=d?fmt(v)+' → <b>'+fmt(v+d)+'</b> <strong>+'+fmt(d)+'</strong>':recent?(v-recent)+' → <b>'+v+'</b> <strong>+'+recent+'</strong>':fmt(v)+(n?'명':' / 100')
+   const caption='<span class="scaleTitle">'+ic(icon)+'<b>'+name+'</b><span class="scaleValue">'+values+'</span></span>'
+   const tracks=n?scaleRow('민심',c.order,d?-9:0)+scaleRow('훈련',c.dr,d?-drillLoss(c.dr,5,20):0):gauge(v,d,recent)
+   if(n&&!why)hint='징병 후 민심과 훈련 변화'
+   const detail='<span class="scaleDetail"><span>'+(recent&&d?'<b class="jade">직전 +'+recent+'</b> · ':'')+hint+'</span><span class="scalePrice">'+cost+'</span></span>'
+   return btn('do '+key,caption+tracks+detail,'scaleOp'+(max||used?' isDone':why?' blocked':''),!!why)
+ }
  return btn('do '+key,ic(icon)+'<div class="grow"><b>'+name+'</b> <b class="jade">'+(city(S.sel)[key]!=null?fmt(city(S.sel)[key])+' → '+fmt(city(S.sel)[key]+amt):'')+'</b><small>'+(why||note+(rank&&['ag','com','order','wall'].includes(key)?' · '+rank.name+' 보좌':'')+(key==='order'?' · 월 민심 '+signed(orderShift(S.sel)):''))+'</small></div><div class="cost">'+(g?money(g):'')+(r?rice(r):'')+'</div>','line op '+(city(S.sel).used[key]===S.turn?'finished':''),!!why)
 }
 actions.do=k=>{
  const msg=recordWork(S.sel,k)
- if(msg)done(msg,['n','dr'].includes(k)?actions.army:actions.dom)
+ if(msg)done(msg,['n','dr'].includes(k)?actions.army:actions.dom,true)
 }
 actions.army=()=>{
  const i=S.sel,c=city(i)
- sheet(wn(i)+' 군사',commandHead()+head('병력 관리','민심 '+c.order+' · 훈련 '+c.dr)+opt('n')+opt('dr')+btn('transfer',ic('change')+'<div class="grow"><b>수송 및 재배치</b><small>연결된 아군 영지에 부대와 장수 이동</small></div>'+ic('next'),'line op')+head('인접 지역 교란','명령 1회 · 금 420'+(advFx(S.me).spy?' · 군사 보좌 +'+advFx(S.me).spy+'%p':''))+(adj[i].filter(j=>!ours(j)&&city(j).o&&!pact(city(j).o)).map(j=>btn('scheme '+j,flag(city(j).o)+'<div class="grow"><b>'+wn(j)+'</b>　성벽 '+city(j).wall+'<small>성벽 −24 · 훈련 −12</small></div><b class="jade">성공 '+spyOdds(j)+'%</b>','line')).join('')||sub('교란 가능한 세력이 없습니다.')),btn('march','출진 준비 '+ic('next'),'primary'))
+ sheet(wn(i)+' 군사',commandHead()+head('병력 관리','명령 1회씩 · 반복 가능')+scaleKey(true)+opt('n')+opt('dr')+btn('transfer',ic('change')+'<div class="grow"><b>수송 및 재배치</b><small>연결된 아군 영지에 부대와 장수 이동</small></div>'+ic('next'),'line op')+head('인접 지역 교란','명령 1회 · 금 420'+(advFx(S.me).spy?' · 군사 보좌 +'+advFx(S.me).spy+'%p':''))+(adj[i].filter(j=>!ours(j)&&city(j).o&&!pact(city(j).o)).map(j=>btn('scheme '+j,flag(city(j).o)+'<div class="grow"><b>'+wn(j)+'</b>　성벽 '+city(j).wall+'<small>성공 시 성벽 −'+Math.min(24,city(j).wall)+' · 훈련 −'+drillLoss(city(j).dr,12,18)+'</small></div><b class="jade">성공 '+spyOdds(j)+'%</b>','line')).join('')||sub('교란 가능한 세력이 없습니다.')),btn('march','출진 준비 '+ic('next'),'primary'),'','',true)
 }
 function spyOdds(j){
  const h=best(S.sel,2),v=best(j,2)
@@ -1453,7 +1494,7 @@ function spyOdds(j){
 actions.scheme=j=>{
  j=+j;if(!pay(420))return
  let win=rnd(100)<spyOdds(j)
- if(win){let c=city(j);c.wall=Math.max(0,c.wall-24);c.dr=Math.max(18,c.dr-12)}
+ if(win){let c=city(j);c.wall=Math.max(0,c.wall-24);c.dr-=drillLoss(c.dr,12,18)}
  gain(best(S.sel,2));done(wn(j)+' 교란 '+(win?'성공 · 성벽과 훈련 감소':'실패'))
 }
 let transport={}
@@ -1493,9 +1534,9 @@ let talkFrom=''
 actions.talk=(n,from='')=>{
  const f=+n,fav=S.favor[f]||0
  talkFrom=from
- sheet(faction(f)+' 외교',commandHead()+'<div class="lordInfo">'+face(f,'lg')+'<div><h2>'+fullName(f)+'</h2>'+sub('우호 '+fav+' · '+(pact(f)?'휴전 '+S.pacts[f]+'개월':'교전 가능'))+sub('보유 도시 '+count(f)+'곳 · 병력 '+fmt(army(f)))+'</div></div>'+head('외교 사절',offName(envoy()))+(advFx(S.me).id?'<div class="adviceNote">군사 '+offName(advFx(S.me).id)+'의 보좌 · 휴전 성공률 +'+advFx(S.me).treaty+'%p · 예물 우호 +'+advFx(S.me).gift+'</div>':'')+btn('gift '+f,ic('gift')+'<div class="grow">예물 전달<small>우호 +'+(28+advFx(S.me).gift)+' · 명령 1회</small></div>'+money(dipCost(460)),'line op',fav>=100)+btn('peace '+f,ic('scroll')+'<div class="grow">6개월 휴전<small>성공 '+treatyOdds(f)+'% · 명령 1회</small></div>'+money(dipCost(740)),'line op',pact(f))+sub('휴전 중엔 양측 모두 상대의 영지에 출진하거나 교란할 수 없습니다.'),'',from==='warn'?'warn':from?'':'diplo')
+ sheet(faction(f)+' 외교',commandHead()+'<div class="lordInfo">'+face(f,'lg')+'<div><h2>'+fullName(f)+'</h2>'+sub('우호 '+fav+' · '+(pact(f)?'휴전 '+S.pacts[f]+'개월':'교전 가능'))+sub('보유 도시 '+count(f)+'곳 · 병력 '+fmt(army(f)))+'</div></div>'+head('외교 사절',offName(envoy()))+(advFx(S.me).id?'<div class="adviceNote">군사 '+offName(advFx(S.me).id)+'의 보좌 · 휴전 성공률 +'+advFx(S.me).treaty+'%p · 예물 우호 +'+advFx(S.me).gift+'</div>':'')+btn('gift '+f,ic('gift')+'<div class="grow">예물 전달<small>우호 '+fav+(fav>=100?' · 최대':canPay(dipCost(460))?' · '+canPay(dipCost(460)):' → '+Math.min(100,fav+28+advFx(S.me).gift)+' (+'+Math.min(100-fav,28+advFx(S.me).gift)+') · 명령 1회')+'</small>'+gauge(fav,canPay(dipCost(460))?0:28+advFx(S.me).gift)+'</div>'+money(dipCost(460)),'line op',fav>=100||!!canPay(dipCost(460)))+btn('peace '+f,ic('scroll')+'<div class="grow">6개월 휴전<small>성공 '+treatyOdds(f)+'% · 명령 1회</small></div>'+money(dipCost(740)),'line op',pact(f))+sub('휴전 중엔 양측 모두 상대의 영지에 출진하거나 교란할 수 없습니다.'),'',from==='warn'?'warn':from?'':'diplo')
 }
-actions.gift=f=>{if(!pay(dipCost(460)))return;S.favor[f]=Math.min(100,(S.favor[f]||0)+28+advFx(S.me).gift);gain(envoy());done(faction(+f)+'과 우호도 '+S.favor[f],()=>actions.talk(f,talkFrom))}
+actions.gift=f=>{if(S.favor[f]>=100||!pay(dipCost(460)))return;S.favor[f]=Math.min(100,(S.favor[f]||0)+28+advFx(S.me).gift);gain(envoy());done(faction(+f)+'과 우호도 '+S.favor[f],()=>actions.talk(f,talkFrom))}
 actions.peace=f=>{
  if(pact(+f)||!pay(dipCost(740)))return
  const win=rnd(100)<treatyOdds(f);gain(envoy())
@@ -1987,7 +2028,7 @@ actions.dom=()=>{
  const i=S.sel,c=city(i),id=steward(i),p=forecast(i)
  if(!ours(i))return
  const local=btn('management',face(id)+'<div class="grow"><b>태수 '+offName(id)+'</b> '+tags(id?lord(id).k:[])+(rankOf(id)?'<em class="rankChip">'+rankOf(id).name+'</em>':'')+'<small>'+(c.policy?'위임 '+policyNames[c.policy]:'직할')+' · 민심 '+c.order+' ('+signed(p.order)+'/월) · 월수입 '+fmt(p.money)+'</small></div><span class="gold">방침</span>'+ic('next'),'line office')
- sheet(wn(i)+' 내정',commandHead()+local+head('도시 정비','각 항목 월 1회 · 명령 1회')+['ag','com','order','wall'].map(opt).join('')+head('시장')+opt('buy')+opt('sell'),row(btn('management','태수 · 위임 설정'),btn('close','지도 복귀','primary')),'','',true)
+ sheet(wn(i)+' 내정',commandHead()+local+head('도시 정비','항목별 월 1회 · 명령 1회')+scaleKey()+['ag','com','order','wall'].map(opt).join('')+head('시장')+opt('buy')+opt('sell'),row(btn('management','태수 · 위임 설정'),btn('close','지도 복귀','primary')),'','',true)
 }
 let govEdit={}
 actions.management=()=>{
@@ -2175,7 +2216,7 @@ actions.people=(tab=0,subTab=null)=>{
  }
  if(peopleTab===3){
    const ids=mine().flatMap(k=>city(k).h.map(id=>({id,k}))).sort((a,b)=>a.k-b.k||battleRating(b.id)-battleRating(a.id))
-   const rows=ids.map(({id,k})=>btn('profile '+id+' people 3',face(id)+'<div class="grow"><b>'+fullName(id)+'</b> '+tags(lord(id).k)+' '+officeChip(id)+'<small>'+wn(k)+' · 충성 '+loyalty(id)+' · 통 '+ability(id,0)+'　무 '+ability(id,1)+'　지 '+ability(id,2)+'　정 '+ability(id,3)+'　매 '+ability(id,4)+'</small></div>'+ic('next'),'line candidate')).join('')
+   const rows=ids.map(({id,k})=>btn('profile '+id+' people 3',face(id)+'<div class="grow"><b>'+fullName(id)+'</b> '+tags(lord(id).k)+' '+officeChip(id)+'<small>'+wn(k)+' · 충성 '+loyalty(id)+' · 통 '+ability(id,0)+'　무 '+ability(id,1)+'　지 '+ability(id,2)+'　정 '+ability(id,3)+'　매 '+ability(id,4)+'</small>'+gauge(loyalty(id))+'</div>'+ic('next'),'line candidate')).join('')
    body=top+head('휘하 장수',ids.length+'명 · 충성 · 임명 현황')+sub('장수를 누르면 상세 정보를 봅니다. 관직·군사·태수는 [관직·임명]에서 바꿀 수 있습니다.','dim')+(rows||sub('아직 소속 장수가 없습니다.'))
    foot=row(btn('people 2','관직·임명'),btn('close','지도 복귀','primary'))
  }
