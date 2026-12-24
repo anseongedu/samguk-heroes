@@ -726,3 +726,21 @@ input[type=range]{min-height:44px}
 .slotGo{font-size:13px;color:#8fe9d2;white-space:nowrap}
 .slot.vacant .grow b{color:#aebfbb;font-weight:500}
 @media(max-width:400px){#mapopts{gap:4px;left:7px}#mapopts button{font-size:12px;padding-inline:7px;gap:4px}}
+/* 4.7 · 보물, 포로, 길잡이 */
+.gemTile{display:grid;place-items:center;width:46px;height:46px;flex:none;border-radius:6px;border:1px solid #e8c987;background:radial-gradient(circle at 35% 25%,#7a3b22,#2b130d);box-shadow:inset 0 0 0 2px #1b0d08,inset 0 0 0 3px #d9b06a66}
+.gemTile b{font:700 23px var(--serif);color:#ffe2a4}.gemTile.k1{background:radial-gradient(circle at 35% 25%,#2f6a55,#0d231d)}.gemTile.k2{background:radial-gradient(circle at 35% 25%,#355a8c,#101c31)}.gemTile.k3{background:radial-gradient(circle at 35% 25%,#7d6420,#2b210a)}
+.gem{gap:12px}.gem .grow b{font-size:15.5px}.gem .grow small{display:block}.gem .grow b small{display:inline;color:#c9b88f;font-weight:500;margin-left:3px}.gem>span:last-child{font-size:13px;white-space:nowrap}.gem:disabled{opacity:.82}
+.gemHead{display:flex;gap:14px;align-items:center;margin:4px 0 12px}.gemHead .gemTile{width:76px;height:76px}.gemHead .gemTile b{font-size:40px}.gemHead h2{margin:0;font:700 22px var(--serif);color:#ffe6b0}.gemHead p{margin:5px 0;font-size:13.5px;line-height:1.5;color:#e2e6da;word-break:keep-all}
+.gemNames{font-size:13.5px;line-height:1.8;color:#b9c5bd;word-break:keep-all}.chip.gemChip{background:#5b3d12;border-color:#ffd98a;color:#ffe9b8}.gemSkill em{background:#5b3d12;color:#ffe4a6}
+.captive{border:1px solid #c2975b61;border-left:3px solid #c97766;border-radius:6px;background:linear-gradient(115deg,#26333c,#14222b);padding:4px 10px 10px;margin:9px 0}.captive .line{border:0;background:none;box-shadow:none;padding:6px 0;cursor:default}
+.fate{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.fate button{display:grid;gap:1px;justify-items:center;padding:7px 2px;min-height:50px}.fate b{font-size:14px}.fate small{font-size:11.5px;font-weight:500;opacity:.92;white-space:nowrap}
+#coach{position:absolute;z-index:3;top:9px;left:50%;transform:translateX(-50%);width:min(94%,430px);padding:9px 12px 11px;border:1px solid #f0cf8c;border-radius:8px;background:linear-gradient(120deg,#123c3bf7,#0b2027f7);box-shadow:0 6px 22px #0009;color:#f7ecd0}
+#coach[hidden]{display:none}#coach.low{top:62px}#coach p{margin:5px 0 9px;font-size:13.5px;line-height:1.5;word-break:keep-all}
+.coachTop{display:flex;align-items:center;gap:8px}.coachTop em{font-style:normal;font-size:11.5px;color:#2c1c08;background:#f1cd86;border-radius:99px;padding:2px 8px;font-weight:700;white-space:nowrap}.coachTop b{flex:1;font:700 17px var(--serif);color:#ffe7b4}
+.coachX{border:0;background:none;color:#b9ccc6;font-size:12px;padding:6px 2px;min-height:32px}.coachGo{width:100%;min-height:42px;background:linear-gradient(172deg,#f6cf87,#ffedb4 39%,#d5a04f 95%);color:#321e0b;font-weight:700;border:1px solid #fff0c4;border-radius:5px}
+#notice.quietNote{display:none!important}
+.coachHint{animation:coachPulse 1.25s ease-in-out infinite;border-radius:6px}@keyframes coachPulse{0%,100%{box-shadow:0 0 0 1px #ffe39d}50%{box-shadow:0 0 0 4px #ffe39dcc,0 0 18px 5px #ffcf6988}}
+.coachStrip{background:linear-gradient(100deg,#e9d3a0,#f8ebca);color:#3a2610;border-radius:6px;padding:9px 12px;margin:2px 0 12px;font-size:13.5px;line-height:1.5;word-break:keep-all}.coachStrip b{color:#7a2718;margin-right:4px}
+.tipRow{cursor:default}
+@media(orientation:landscape) and (max-height:560px){#coach{width:min(60%,400px);padding:6px 10px 8px}#coach p{font-size:12.5px;margin:3px 0 6px}.coachGo{min-height:34px}}
+@media(prefers-reduced-motion:reduce){.coachHint{animation:none;box-shadow:0 0 0 3px #ffe39d}}
