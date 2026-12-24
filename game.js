@@ -359,7 +359,7 @@ function passMonth(afterJobs){
  const jobs=delegateOrders()
  if(typeof afterJobs==="function")afterJobs()
  const E=economy(),w=validRaid(S.warn)?S.warn:null
- S.warn=null;S.turn++
+ S.warn=null;S.turn++;S.duties={};S.rewards={}
  let income=E.money-E.pay,food=E.food-E.consume,extra=''
  S.gold+=income;S.rice+=food
  for(const i of mine()){
@@ -652,12 +652,13 @@ function forecast(i,gov,c=city(i)){
 }
 const workHistory=new WeakMap()
 const drillLoss=(v,n,floor)=>clamp(v-floor,0,n)
-function recordWork(i,k,auto=false){
+function recordWork(i,k,auto=false,worker=0){
  if(!ours(i)||!Object.hasOwn(operation,k))return ''
- const {g,r,why,id,name,amt}=opCalc(k,i)
+ const {g,r,why,id,name,amt}=opCalc(k,i,worker)
  if(why||!pay(g,r))return ''
  const c=city(i)
  if(civil.includes(k))c.used[k]=S.turn
+ if(dutyKeys.includes(k))(S.duties??={})[id]=1
  if(k==='buy')S.rice+=amt
  else if(k==='sell')S.gold+=amt
  else {
@@ -671,7 +672,7 @@ function recordWork(i,k,auto=false){
  if(["com","ag","order","wall"].includes(k))S.civilPoints=(S.civilPoints||0)+amt
  if(k==='n'){c.order-=9;c.dr-=drillLoss(c.dr,5,20)}
  gain(id)
- return (auto?'위임 · ':'')+wn(i)+' · '+name+' +'+fmt(amt)
+ return (auto?'위임 · ':'')+wn(i)+' · '+(dutyKeys.includes(k)?offName(id)+' · ':'')+name+' +'+fmt(amt)
 }
 function delegateOrders(){
  const reports=[]
@@ -698,12 +699,54 @@ function settleRoll(){
  }
  return coming
 }
+// Monthly duties and rewards are stored by officer, even after a transfer.
+const dutyKeys=['ag','com','order','wall']
+const devoted=id=>loyalty(id)>=95
 function loyalty(id){
  if(!id)return 0
- if(id>=CAND)return 100
- if(S.loyal[id]!=null)return clamp(S.loyal[id]+loyOf(id),0,100)
- return clamp(clamp(61+(id*17)%32+(battleRating(id)>85?4:0),50,99)+loyOf(id),0,100)
+ if(id>=CAND||id===S.me||officerLord(id)===id)return 100
+ return clamp(Math.max(80,S.loyal[id]??(83+(id*17)%12))+loyOf(id),0,100)
 }
+const ties=[
+ ['도원결의','유비 관우 장비',14],['손씨 일가','손견 손책 손권 손상향 손익 손광',13],
+ ['혈연','유비 유선',12],['혈연','관우 관평 관흥 관은병',12],['혈연','장비 장포',12],
+ ['조씨 일가','조조 조비 조식 조창 조충 조인 조홍',12],['하후 일문','조조 하후돈 하후연',11],
+ ['형제','제갈량 제갈근 제갈균',10],['죽마고우','손책 주유',13],['수어지교','유비 제갈량',14],
+ ['오랜 신뢰','유비 조운',12],['오랜 신뢰','조조 전위 허저',10],['오랜 신뢰','손권 노숙 주유',10],
+ ['사제','제갈량 강유',12],['서량 일가','마등 마초 마대',12],['부부','주유 소교',12],['부부','손책 대교',12],
+ ['원한','조조 마초',-18],['원한','조조 도겸',-18],['원한','유비 여포',-14],['숙적','유비 조조',-14],
+ ['숙적','원소 공손찬',-16],['불화','원소 원술',-14],['원한','손책 황조',-17],['반목','여포 동탁',-18]
+].map(([label,names,n])=>[label,names.split(' '),n])
+function tie(a,b){
+ if(!a||!b||a===b||a>=CAND||b>=CAND)return null
+ return ties.find(([,names])=>names.includes(H[a].name)&&names.includes(H[b].name))
+}
+function affinity(id){
+ const h=lord(id),l=lord(S.me)
+ const style=v=>v[1]-v[3]+(v[0]-v[2])*.45
+ const gap=Math.abs(style(l.v)-style(h.v))
+ const match=l.k.some(k=>h.k.includes(k))
+ const fit=gap>64?-13:gap>35?-6:gap<16?5:0
+ const points=fit+(match?3:0)
+ return [points>0?'뜻이 통함':points<0?'성향 차이':'무난',points]
+}
+function connections(i,j,id){
+ const [tag,fit]=affinity(id),parts=[['군주 궁합 · '+tag,fit]]
+ const direct=tie(S.me,id)
+ if(direct)parts.push([offName(S.me)+' · '+direct[0],direct[2]])
+ const friends=myOfficers().filter(h=>h!==S.me&&h!==id).map(h=>[h,tie(h,id)]).filter(([,t])=>t)
+ for(const good of [true,false]){
+   const pair=friends.find(([,t])=>(t[2]>0)===good)
+   if(pair)parts.push([offName(pair[0])+' · '+pair[1][0],good?6:-7])
+ }
+ if(i!==j){
+   const owner=city(j).o,r=tie(owner,id)
+   if(r)parts.push(['현 주군 '+offName(owner)+' · '+r[0],r[2]>0?-14:8])
+   parts.push(['타 세력 소속',-14],['충성 '+loyalty(id),-round((loyalty(id)-70)*.85)])
+ }
+ return parts
+}
+
 const visitor=(i,id)=>city(i).free.includes(id)
 function canApproach(i,j,id){
  if(!ours(i)||!id||!H[id])return false
@@ -715,9 +758,10 @@ const visitCost=(i,j,gift)=> (i===j?350:720)+(gift?450:0)
 const envoyAt=i=>city(i).h.slice().sort((a,b)=>ability(b,4)+(has(b,'인')?15:0)-ability(a,4)-(has(a,'인')?15:0))[0]||0
 function persuasion(i,j,id,gift=false){
  const h=envoyAt(i),retries=Math.min(3,S.hireLog[id]?.tries||0),value=Math.max(...lord(id).v)
- let pct=round(55+(agenda(1)?10:0)+ability(h,4)*.47-value*.40+(has(h,'인')?15:0)+(S.diff===0?8:S.diff===2?-5:0)+retries*9+(gift?17:0)+advFx(S.me).hire)
- if(i!==j)pct-=round(18+(loyalty(id)-50)*.84)
- return clamp(pct,6,i===j?100:88)
+ const base=40+(ability(h,4)-75)*.35-(value-75)*.67-Math.max(0,value-90)*.65
+ const bonus=(agenda(1)?10:0)+(has(h,'인')?15:0)+(S.diff===0?7:S.diff===2?-6:0)+retries*5+(gift?10:0)+advFx(S.me).hire
+ const pct=round(base+bonus+connections(i,j,id).reduce((t,p)=>t+p[1],0))
+ return clamp(pct,i===j?7:1,i===j?82:48)
 }
 function processOffer(i,j,id,gift){
  if(!canApproach(i,j,id)||S.hireLog[id]?.turn===S.turn)return null
@@ -730,7 +774,7 @@ function processOffer(i,j,id,gift){
   if(win){
   let list=i===j?city(j).free:city(j).h;list.splice(list.indexOf(id),1)
   if(city(j).governor===id)city(j).governor=0
-  city(i).h.push(id);S.loyal[id]=i===j?85:74;delete S.ranks[id];for(const fk of Object.keys(S.advisor))if(+S.advisor[fk]===id)delete S.advisor[fk];sanitizeCourts()
+  city(i).h.push(id);S.loyal[id]=i===j?88:82;delete S.ranks[id];for(const fk of Object.keys(S.advisor))if(+S.advisor[fk]===id)delete S.advisor[fk];sanitizeCourts()
  }
  const msg=fullName(id)+(win?' 등용 성공 · '+wn(i)+' 합류':' 등용 실패 · 다음 달에 재교섭 가능')
  note(msg)
@@ -819,7 +863,7 @@ function createBattle(a,b,n,ids,kinds,def=false,stance=null){
     }
     B.u.push({id:B.u.length,t:team,h,k,n:N,n0:N,x:(leftEdge+rightEdge)/2+(j-(leaders.length-1)/2)*Math.min(232,(rightEdge-leftEdge)/3),y:team===Number(!def)?(arch?183:275):(arch?1067:975),order:'auto',mark:null,spot:null,focus:null,out:false,
      range:(arch?(team?1:1+tech(4)*.03)*(has(h,'궁')?392:325):horse?106:100)*rngM,spd:(horse?(team?1:1+tech(3)*.04)*(has(h,'기')?99:84):arch?49:56)*spdM,
-     tactics:(team?1:techFactor(7))*(1+adv.charge)*chgM,pow:(team?1:techFactor(2+k)*(agenda(2)?1.1:1))*(.42+battleRating(h)*.006+side.dr*.0018)*(bonus?1.2:1)*(arch?(has(h,'궁')?1.08:.91):horse&&has(h,'기')?1.14:1)*(has(h,'일')&&!arch?1.14:1)*(team? [.87,1,1.1][S.diff]:1)*(1+atkOf(h))*(1+adv.dmg)*powM,
+     tactics:(team?1:techFactor(7))*(1+adv.charge)*chgM,pow:(devoted(h)?1.03:1)*(team?1:techFactor(2+k)*(agenda(2)?1.1:1))*(.42+battleRating(h)*.006+side.dr*.0018)*(bonus?1.2:1)*(arch?(has(h,'궁')?1.08:.91):horse&&has(h,'기')?1.14:1)*(has(h,'일')&&!arch?1.14:1)*(team? [.87,1,1.1][S.diff]:1)*(1+atkOf(h))*(1+adv.dmg)*powM,
      arm:(att||team?1:techFactor(5))*(att?1:(has(h,'방')?.82:1))*(1.16-ability(h,0)*.002)*(1-defOf(h))*armM,
      cd:.3+Math.random(),charge:0,buff:0,stun:0,swings:0,using:false,walking:false})
    }
@@ -993,7 +1037,7 @@ const money=n=>'<span class="gold">'+ic('gold')+fmt(n)+'</span>',rice=n=>'<span 
 const cleanName=s=>String(s).normalize('NFC').replace(/[^가-힣a-zA-Z0-9一-鿿]/gu,'').slice(0,6)
 const actions={}
 let lastMutate=0,keepScroll=null,lastFocus=null,sheetPushed=false,sheetBackTimer=0
-const mutating=new Set(['do','hire','scheme','gift','peace','goMove','goal','resolve','nextMonth','fight','defend','begin','writeNow','read','launchForce','customOK','dropPerson','asRuler','removePerson','scout','setRank','unrank','setAdvisor','clearAdvisor','setGov'])
+const mutating=new Set(['work','reward','do','hire','scheme','gift','peace','goMove','goal','resolve','nextMonth','fight','defend','begin','writeNow','read','launchForce','customOK','dropPerson','asRuler','removePerson','scout','setRank','unrank','setAdvisor','clearAdvisor','setGov'])
 function hide(){
  veil.hidden=true;panel.innerHTML='';panel.className='';goBack=''
  try{root.inert=false}catch{}
@@ -1069,7 +1113,7 @@ const vitals=id=>bars(stats.map((_,i)=>ability(id,i)))
 const flag=f=>'<span class="flag" style="--flag:'+palette(f)+'">'+(f===CAND?fullName(f)[0]:sides.find(a=>a[0]===f)?.[1]||'空')+'</span>'
 function bio(id){
  const h=lord(id)
- return '<div class="bio">'+face(id,'portrait')+'<div><h2>'+h.name+'</h2><p>'+[h.han,h.alias?'자 '+h.alias:'',h.role].filter(Boolean).join(' · ')+'</p>'+(S?locationOf(id):'')+(S&&officeChip(id)?'<div class="courtBar">'+officeChip(id)+(S&&officerLord(id)&&officerLord(id)===S.me?'<span class="chip">충성 '+loyalty(id)+'</span>':'')+'</div>':'')+'</div></div>'+historicalProfile(id)+vitals(id)+h.k.map(k=>'<p class="skill">'+tags([k])+' '+effects[k]+'</p>').join('')
+ return '<div class="bio">'+face(id,'portrait')+'<div><h2>'+h.name+'</h2><p>'+[h.han,h.alias?'자 '+h.alias:'',h.role].filter(Boolean).join(' · ')+'</p>'+(S?locationOf(id):'')+(S&&(officeChip(id)||officerLord(id)===S.me)?'<div class="courtBar">'+officeChip(id)+(S&&officerLord(id)&&officerLord(id)===S.me?'<span class="chip">충성 '+loyalty(id)+'</span>':'')+'</div>':'')+'</div></div>'+historicalProfile(id)+vitals(id)+h.k.map(k=>'<p class="skill">'+tags([k])+' '+effects[k]+'</p>').join('')
 }
 function locationOf(id){
  const loc=S.c.findIndex(c=>c.h.includes(id)||c.free.includes(id))
@@ -1341,6 +1385,8 @@ function enterWorld(center=false){
  root.innerHTML='<div class="world"><div id="hud"></div><div id="atlas"><div id="board"><div id="land" style="background-image:url('+art.map+')"></div><svg id="roads" viewBox="0 0 800 533" preserveAspectRatio="none"></svg><div id="pins"></div></div><div id="tools">'+ib('zoom 1','plus','지도 확대')+ib('zoom -1','minus','지도 축소')+ib('focus','pin','내 도시로')+'</div><div id="mapopts">'+btn('cities',ic('city')+' 도시','glass')+btn('advice',ic('book')+' 참모','glass')+btn('log',ic('scroll')+' 기록','glass')+'</div><div id="notice"></div></div><div id="dock"></div></div>'
  bindMap();paintWorld(center);showPriority()
 }
+const bigCities=new Set(['낙양','장안','업','허창','건업','성도','양양','하비'])
+const cityTier=i=>bigCities.has(wn(i))?2:city(i).o&&city(i).h.includes(city(i).o)||city(i).ag+city(i).com>=145?1:0
 function paintWorld(recenter=false){
  const i=S.sel,c=city(i),w=validRaid(S.warn)?S.warn:null,own=ours(i),f=c.o
  $('#hud').innerHTML=btn('nation',face(S.me)+'<div><b>'+fullName(S.me)+'군</b><small>'+today()+'</small></div>','crest')+resHud()+ib('menu','menu','게임 메뉴')
@@ -1349,13 +1395,14 @@ function paintWorld(recenter=false){
  let nf=c.o===S.me?'아군':pact(c.o)?'휴전 '+S.pacts[c.o]+'개월':c.o?'타 세력':'공백지'
  const tabs=[['city','내정','dom'],['people','인사','people'],['shield','군사','army'],['book','기술','study'],['scroll','외교','diplo'],['war','출진','march']]
  const choices=own?tabs:[['book','정보','info'],['people','장수','officers'],['pin','본거지','focus'],['scroll','외교','diplo'],['war','공략','march']]
- $('#dock').innerHTML='<div class="town" style="--town:url('+art.town+')">'+btn('info','<div class="cityName">'+flag(f)+'<div><h2>'+wn(i)+' '+ic('next')+'</h2><small>'+(f?faction(f)+' · ':'')+nf+' · '+terrain(i)+'</small></div></div>','loc')+btn('officers',leadership.length?avs(leadership,4):'수비대 주둔','unitList')+'</div><div class="dataStrip">'+stats+'</div><nav class="'+(own?'hasTech':'')+'">'+choices.map(([k,t,a],j)=>btn(a,(own?badge(j):ic(k))+t,j===choices.length-1?'sortie':'')).join('')+'</nav><div class="turn">'+btn('cycle',ic('flag')+' 영지 <b>'+mine().length+'</b> '+(mine().length>1?ic('next'):'/ '+cities.length),'quiet')+btn('month',ic('sun')+' 다음 달 '+ic('next'),'primary')+'</div>'
+ $('#dock').innerHTML='<div class="town" style="--town:url('+art.town+')">'+btn('info','<div class="cityName">'+flag(f)+'<div><h2>'+wn(i)+' <em class="townTier">'+['소성','거점','대도시'][cityTier(i)]+'</em> '+ic('next')+'</h2><small>'+(f?faction(f)+' · ':'')+nf+' · '+terrain(i)+'</small></div></div>','loc')+btn('officers',leadership.length?avs(leadership,4):'수비대 주둔','unitList')+'</div><div class="dataStrip">'+stats+'</div><nav class="'+(own?'hasTech':'')+'">'+choices.map(([k,t,a],j)=>btn(a,(own?badge(j):ic(k))+t,j===choices.length-1?'sortie':'')).join('')+'</nav><div class="turn">'+btn('cycle',ic('flag')+' 영지 <b>'+mine().length+'</b> '+(mine().length>1?ic('next'):'/ '+cities.length),'quiet')+btn('month',ic('sun')+' 다음 달 '+ic('next'),'primary')+'</div>'
  $('#notice').innerHTML=w?btn('warn',ic('war')+wn(w.to)+' 침공 임박 · '+fullName(w.enemy)+'군 '+ic('next'),'threat'):btn('objectives',ic('star')+' '+goalText()+' '+ic('next'),'hint')
  $('#pins').innerHTML=S.c.map((o,j)=>{
   const t=ours(j),is=i===j,near=adj[i].includes(j)
   let major=o.o&&o.h.includes(o.o)
-  const fort='<svg class="castle" viewBox="0 0 46 35"><path fill="#6f6554" stroke="#392817" d="M3 32l4-11h32l4 11Z"/><path fill="#f5dda2" stroke="#423b32" d="M14 21V8h18v13Z"/><path fill="#3b2e26" d="M18 10h10v4H18zM19 28a4 4 0 0 1 8 0v5h-8z"/><path fill="'+(major?'#c9943d':'#34464b')+'" stroke="#2b2420" stroke-width="1.4" d="M23 1Q16 8 10 7l3 3h20l3-3Q30 8 23 1ZM20 13q-7 5-14 4l4 4h26l4-4q-7 1-14-4Z"/><path stroke="#ffdc90" d="M10 19h26M14 9h18M5 24h36"/></svg>'
-  return '<button class="pin '+(t?'friendly ':'')+(major?'capital ':'')+(is?'selected ':'')+(near?'neighbor ':'')+(w&&w.to===j?'danger':'')+'" data-a="city '+j+'" aria-label="'+wn(j)+' '+faction(o.o)+'" style="--flag:'+palette(o.o)+';left:'+(cities[j][1]/8).toFixed(3)+'%;top:'+(cities[j][2]/5.33).toFixed(3)+'%">'+fort+flag(o.o)+'<span class="plate"><b>'+wn(j)+'</b><small>'+fmt(o.n)+'</small></span></button>'
+  const tier=cityTier(j)
+  const fort='<img class="castle" src="art/fort'+tier+'.webp" alt="" draggable="false">'
+  return '<button class="pin tier'+tier+' '+(t?'friendly ':'')+(major?'capital ':'')+(is?'selected ':'')+(near?'neighbor ':'')+(w&&w.to===j?'danger':'')+'" data-a="city '+j+'" aria-label="'+wn(j)+' '+faction(o.o)+'" style="--flag:'+palette(o.o)+';left:'+(cities[j][1]/8).toFixed(3)+'%;top:'+(cities[j][2]/5.33).toFixed(3)+'%">'+fort+flag(o.o)+'<span class="plate"><b>'+wn(j)+'</b><small>'+fmt(o.n)+'</small></span></button>'
  }).join('')
  paintRoads()
  if(recenter){view.z=initialZoom();centerMap(i)}
@@ -1421,7 +1468,7 @@ actions.jump=i=>{actions.city(i);centerMap(+i)}
 actions.cities=()=>sheet('도시 일람',head('아군 영지',mine().length+'곳')+mine().map(i=>cityLine(i)).join('')+head('그 외 도시')+S.c.map((c,i)=>!ours(i)?cityLine(i):'').join(''),'','','tall')
 actions.nation=()=>{
  const e=economy(),adv=advisorId(S.me),myRanks=Object.entries(S.ranks).filter(([id])=>officerLord(+id)===S.me)
- sheet('세력 현황','<div class="lordInfo">'+face(S.me,'lg')+'<div><h2>'+faction(S.me)+'</h2>'+sub('도시 '+mine().length+'곳 · 병력 '+fmt(e.soldiers)+' · '+S.wins+'승')+sub(scenarioTitle(S)+' · '+today()+' · '+diffNames[S.diff])+'</div></div>'+head('다음 달 예상 수지')+'<table><tr><th></th><th>생산</th><th>소비</th><th>순수입</th></tr><tr><td>금</td><td>'+fmt(e.money)+'</td><td>'+fmt(e.pay)+'</td><td>'+signed(e.money-e.pay)+'</td></tr><tr><td>군량</td><td>'+fmt(e.food)+'</td><td>'+fmt(e.consume)+'</td><td>'+signed(e.food-e.consume)+'</td></tr></table>'+head('군사와 관직','녹봉 포함')+'<div class="courtSummary"><span class="chip jade">군사 '+(adv?fullName(adv)+' · 지력 '+ability(adv,2)+' 정치 '+ability(adv,3):'없음')+'</span>'+myRanks.map(([id,k])=>'<span class="chip">'+rankMap[k].name+' '+fullName(+id)+'</span>').join('')+'</div>'+sub('군사와 관직의 녹봉은 도시 소비에 포함됩니다. [인사 → 관직·임명]에서 바꿀 수 있습니다.','dim')+head('천하 정세','병력순')+listLords().sort((a,b)=>army(b)-army(a)).map(f=>btn('jump '+lands(f)[0],flag(f)+'<b class="grow">'+faction(f)+'</b><small>도시 '+count(f)+'</small><b>'+fmt(army(f))+'</b>'+ic('next'),'line')).join(''))
+ sheet('세력 현황','<div class="lordInfo">'+face(S.me,'lg')+'<div><h2>'+faction(S.me)+'</h2>'+sub('도시 '+mine().length+'곳 · 병력 '+fmt(e.soldiers)+' · '+S.wins+'승')+sub(scenarioTitle(S)+' · '+today()+' · '+diffNames[S.diff])+'</div></div>'+head('다음 달 예상 수지')+'<table><tr><th></th><th>생산</th><th>소비</th><th>순수입</th></tr><tr><td>금</td><td>'+fmt(e.money)+'</td><td>'+fmt(e.pay)+'</td><td>'+signed(e.money-e.pay)+'</td></tr><tr><td>군량</td><td>'+fmt(e.food)+'</td><td>'+fmt(e.consume)+'</td><td>'+signed(e.food-e.consume)+'</td></tr></table>'+head('군사와 관직','녹봉 포함')+'<div class="courtSummary"><span class="chip jade">군사 '+(adv?fullName(adv)+' · 지력 '+ability(adv,2)+' 정치 '+ability(adv,3):'없음')+'</span>'+myRanks.map(([id,k])=>'<span class="chip">'+rankMap[k].name+' '+fullName(+id)+'</span>').join('')+'</div>'+sub('군사와 관직의 녹봉은 도시 소비에 포함됩니다. [인사 → 임명]에서 바꿀 수 있습니다.','dim')+head('천하 정세','병력순')+listLords().sort((a,b)=>army(b)-army(a)).map(f=>btn('jump '+lands(f)[0],flag(f)+'<b class="grow">'+faction(f)+'</b><small>도시 '+count(f)+'</small><b>'+fmt(army(f))+'</b>'+ic('next'),'line')).join(''))
 }
 actions.log=()=>sheet('군정 기록',S.log.map(([d,m])=>'<p class="entry"><small>'+d+'</small>'+m+'</p>').join(''))
 actions.info=()=>{
@@ -1473,15 +1520,25 @@ const operation={
  buy:['rice','군량 매입',450,0,3,'군량 +1,800'],
  sell:['gold','군량 매각',0,2000,3,'금 +400']
 }
-function opCalc(key,i=S.sel){
- const c=city(i),[icon,name,g,r,idx,note]=operation[key],id=idx===3?steward(i):best(i,idx),v=ability(id,idx)
- let amt=key==='n'?unit(1100+v*13):key==='buy'?1800:key==='sell'?400:Math.min(100-c[key],round(((key==='wall'?11:6)+v*.09)*(has(id,'내')&&['wall','ag','com'].includes(key)?1.25:1)*(1+domOf(id))))
+function civicScore(id,key){
+ const base=2+ability(id,3)*.16+(key==='wall'?4:0)+(devoted(id)?2:0)
+ return round(base*(has(id,'내')&&key!=='order'?1.25:1)*(1+domOf(id))*(S.duties?.[id] ? .75 : 1))
+}
+function candidates(i,k){
+ return city(i).h.slice().sort((a,b)=>civicScore(b,k)-civicScore(a,k)||ability(b,3)-ability(a,3))
+}
+function opCalc(key,i=S.sel,worker=0){
+ const c=city(i),[icon,name,g,r,idx,note]=operation[key],task=dutyKeys.includes(key)
+ const id=task?(worker||candidates(i,key)[0]||0):idx===3?steward(i):best(i,idx)
+ if(task&&(!id||!c.h.includes(id)))return {icon,name,g,r,id:0,amt:0,why:'이 도시에 담당 장수가 필요합니다.',note}
+ const v=ability(id,idx)
+ let amt=key==='n'?unit(1100+v*13):key==='buy'?1800:key==='sell'?400:Math.min(100-c[key],task?civicScore(id,key):round(6+v*.09))
  if(agenda(0)&&["ag","com","wall","order"].includes(key))amt=Math.min(100-c[key],round(amt*1.25))
  let why=civil.includes(key)&&c.used[key]===S.turn?'이달 완료 · 다음 달 가능':key==='n'&&c.order<25?'민심 25 이상 필요':!amt?'최대치 도달':canPay(g,r)
  return {icon,name,g,r,id,amt,why,note,rank:rankOf(id)}
 }
 function opt(key){
- const {icon,name,g,r,amt,why,note,rank}=opCalc(key),c=city(S.sel)
+ const {icon,name,g,r,amt,why,note,rank,id}=opCalc(key),c=city(S.sel)
  if(scoreNames[key]||key==='n'){
    const v=c[key],rec=workHistory.get(c)?.[key]
    const recent=rec?.turn===S.turn&&rec.after===v?v-rec.before:0
@@ -1500,13 +1557,42 @@ function opt(key){
    const tracks=n?scaleRow('민심',c.order,d?-9:0)+scaleRow('훈련',c.dr,d?-drillLoss(c.dr,5,20):0):gauge(v,d,recent)
    if(n&&!why)hint='징병 후 민심과 훈련 변화'
    const detail='<span class="scaleDetail"><span>'+(recent&&d?'<b class="jade">직전 +'+recent+'</b> · ':'')+hint+'</span><span class="scalePrice">'+cost+'</span></span>'
-   return btn('do '+key,caption+tracks+detail,'scaleOp'+(max||used?' isDone':why?' blocked':''),!!why)
+   return btn((dutyKeys.includes(key)?'assign ':'do ')+key,caption+tracks+detail+(!why&&dutyKeys.includes(key)?'<span class="recommend">추천 · '+offName(id)+'　정치 '+ability(id,3)+'<b>담당 선택 ›</b></span>':''),'scaleOp'+(max||used?' isDone':why?' blocked':''),!!why)
  }
  return btn('do '+key,ic(icon)+'<div class="grow"><b>'+name+'</b> <b class="jade">'+(city(S.sel)[key]!=null?fmt(city(S.sel)[key])+' → '+fmt(city(S.sel)[key]+amt):'')+'</b><small>'+(why||note+(rank&&['ag','com','order','wall'].includes(key)?' · '+rank.name+' 보좌':'')+(key==='order'?' · 월 민심 '+signed(orderShift(S.sel)):''))+'</small></div><div class="cost">'+(g?money(g):'')+(r?rice(r):'')+'</div>','line op '+(city(S.sel).used[key]===S.turn?'finished':''),!!why)
 }
+actions.assign=k=>{
+ const i=S.sel,c=city(i)
+ if(!ours(i)||!dutyKeys.includes(k))return
+ const op=opCalc(k,i)
+ if(op.why)return toast(op.why)
+ const rows=candidates(i,k).map((id,index)=>{
+   const {amt}=opCalc(k,i,id)
+   const mods=['정치 '+ability(id,3),has(id,'내')&&k!=='order'?'내정 특기':'',devoted(id)?'헌신 +2':'',domOf(id)?'관직 +'+round(100*domOf(id))+'%':'',S.duties?.[id]?'겸임 −25%':''].filter(Boolean)
+   return btn('work '+i+' '+k+' '+id,face(id)+'<div class="grow"><b>'+offName(id)+'</b>'+(index?'':' <em>추천</em>')+'<small>'+mods.join(' · ')+'</small>'+gauge(c[k],amt)+'</div><div class="workDelta">+'+amt+'<small>'+c[k]+' → '+(c[k]+amt)+'</small></div>','line duty')
+ }).join('')
+ sheet(scoreNames[k]+' 담당 선택',commandHead()+head(wn(i)+' · '+scoreNames[k]+' '+c[k], '명령 1회')+row(money(op.g),op.r?rice(op.r):'')+sub('장수를 누르면 바로 시행합니다. 정치가 높을수록 효과가 커집니다. 같은 장수에게 이달 두 번째로 맡기는 내정부터 효과가 25% 줄어듭니다.')+rows,btn('dom','내정으로 돌아가기'),'dom')
+}
+actions.work=(pos,k,n)=>{
+ const i=+pos,id=+n
+ if(i!==S.sel||!ours(i)||!dutyKeys.includes(k)||!city(i).h.includes(id))return
+ const op=opCalc(k,i,id),msg=recordWork(i,k,false,id)
+ if(!msg)return toast(op.why||'다시 선택하세요.')
+ const lines={ag:['수로를 정비했습니다. 이제 먼 논에도 물이 닿을 겁니다.','묵은 땅을 일굴 농가에 종자와 농기구를 나누었습니다.'],com:['장터의 통행세를 손보니 상인들이 돌아오기 시작했습니다.','객상들이 머물 곳을 마련했습니다. 벌써 새 점포가 들어섰습니다.'],order:['곳간을 열어 굶주린 이들을 돌보았습니다. 마을에 웃음이 돌아옵니다.','백성들의 억울한 사정을 듣고 잘못 걷은 세금을 돌려주었습니다.'],wall:['성문을 보강하고 무너진 곳을 메웠습니다. 이제 한결 든든합니다.','성벽에 새 돌을 쌓고 망루를 손보았습니다. 경계를 늦추지 않겠습니다.']}
+ note(msg);saveGame();paintWorld()
+ const after=city(i)[k]
+ sheet(op.name+' 보고',speech(id,lines[k][(S.turn+id)%2],wn(i)+' · 정치 '+ability(id,3))+'<div class="scorePanel">'+scaleRow(scoreNames[k],after-op.amt,op.amt)+'</div>'+sub('이달 시행 완료 · 남은 명령 '+S.ap+'회'),row(btn('close','지도 복귀'),btn('dom','내정 계속','primary')))
+}
 actions.do=k=>{
- const msg=recordWork(S.sel,k)
- if(msg)done(msg,['n','dr'].includes(k)?actions.army:actions.dom,true)
+ if(dutyKeys.includes(k))return actions.assign(k)
+ const manager=opCalc(k).id,msg=recordWork(S.sel,k)
+ if(!msg)return
+ if(k==='n'||k==='dr'){
+   const i=S.sel,id=manager
+   note(msg);saveGame();paintWorld()
+   const line=k==='dr'?(city(i).dr===100?'이제 북소리 한 번에 전군이 한 몸처럼 움직입니다.':'대열을 다시 맞췄습니다. 뒤처지던 병사들도 제자리를 찾았습니다.'):'신병을 각 부대에 배치했습니다. 훈련으로 손발을 맞출 시간을 주십시오.'
+   sheet(operation[k][1]+' 보고',(id?speech(id,line,wn(i)+' · '+operation[k][1]):'')+sub(msg+' · 남은 명령 '+S.ap+'회'),row(btn('close','지도 복귀'),btn('army','군사 계속','primary')))
+ }else done(msg,actions.dom,true)
 }
 actions.army=()=>{
  const i=S.sel,c=city(i)
@@ -2013,7 +2099,7 @@ actions.dom=()=>{
  const i=S.sel,c=city(i),id=steward(i),p=forecast(i)
  if(!ours(i))return
  const local=btn('management',face(id)+'<div class="grow"><b>태수 '+offName(id)+'</b> '+tags(id?lord(id).k:[])+(rankOf(id)?'<em class="rankChip">'+rankOf(id).name+'</em>':'')+'<small>'+(c.policy?'위임 '+policyNames[c.policy]:'직할')+' · 민심 '+c.order+' ('+signed(p.order)+'/월) · 월수입 '+fmt(p.money)+'</small></div><span class="gold">방침</span>'+ic('next'),'line office')
- sheet(wn(i)+' 내정',commandHead()+local+head('도시 정비','항목별 월 1회 · 명령 1회')+scaleKey()+['ag','com','order','wall'].map(opt).join('')+head('시장')+opt('buy')+opt('sell'),row(btn('management','태수 · 위임 설정'),btn('close','지도 복귀','primary')),'','',true)
+ sheet(wn(i)+' 내정',commandHead()+local+head('도시 정비','추천 장수 기준 · 월 1회씩')+scaleKey()+['ag','com','order','wall'].map(opt).join('')+head('시장')+opt('buy')+opt('sell'),row(btn('management','태수 · 위임 설정'),btn('close','지도 복귀','primary')),'','',true)
 }
 let govEdit={}
 actions.management=()=>{
@@ -2103,11 +2189,28 @@ function advisorScoutQuote(left){
  if(!left)return '이 고을의 인재는 모두 모습을 드러냈습니다. 다른 영지를 살펴보십시오.'
  return '아직 인재의 기척이 남아 있습니다. 다음 달에 다른 장수를 보내 다시 살펴보십시오.'
 }
-const peopleTabs=active=>'<div class="tabs four">'+btn('people 0','인사 탐색',active===0?'active':'')+btn('people 1','인사 등용',active===1?'active':'')+btn('people 2','관직·임명',active===2?'active':'')+btn('people 3','휘하 장수',active===3?'active':'')+'</div>'
+const peopleTabs=active=>'<div class="tabs four personnel">'+btn('people 0','탐색',active===0?'active':'')+btn('people 1','등용',active===1?'active':'')+btn('people 2','임명',active===2?'active':'')+btn('people 3','휘하',active===3?'active':'')+btn('people 4','포상',active===4?'active':'')+'</div>'
+function rewardBlock(id){
+ if(id===S.me||!myOfficers().includes(id))return '대상 아님'
+ if(loyalty(id)>=100)return '최대'
+ if(S.rewards?.[id])return '이달 완료'
+ return S.gold<250?'금 부족':''
+}
+actions.reward=n=>{
+ const id=+n,why=rewardBlock(id)
+ if(why)return toast(why)
+ const before=loyalty(id),after=Math.min(100,before+10)
+ S.gold-=250
+ S.loyal[id]=after-loyOf(id)
+ ;(S.rewards??={})[id]=1
+ note(offName(id)+' 포상 · 금 −250 · 충성 '+before+' → '+after)
+ saveGame();paintWorld()
+ sheet('포상 하사',speech(id,after===100?'주공의 은혜를 잊지 않겠습니다. 끝까지 뜻을 함께하겠습니다.':ability(id,3)>ability(id,1)?'제 노고를 알아주시니 힘이 납니다. 백성을 더 살뜰히 돌보겠습니다.':'이 은혜는 전장에서 갚겠습니다. 다음 출진엔 선봉을 맡겨 주십시오.','포상 수령')+'<div class="scorePanel">'+scaleRow('충성',before,after-before)+'</div>'+sub('금 −250 · 남은 금 '+fmt(S.gold)+(after>=95?' · 헌신 효과 적용':'')),row(btn('close','지도 복귀'),btn('people 4','포상 목록','primary')))
+}
 actions.people=(tab=0,subTab=null)=>{
  const i=S.sel,c=city(i)
  if(!ours(i))return
- peopleTab=clamp(parseInt(tab)||0,0,3)
+ peopleTab=clamp(parseInt(tab)||0,0,4)
  if(subTab!=null)hireTab=+subTab
  freeTab=1
  const adv=advisorId(S.me),top=commandHead()+peopleTabs(peopleTab)
@@ -2116,7 +2219,7 @@ actions.people=(tab=0,subTab=null)=>{
    const officers=myOfficers(),own=officers
    const discovered=Object.keys(S.discovered||{}).length
    const hiddenTotal=mine().reduce((n,k)=>n+city(k).reserve.length,0)
-   body=top+(adv?speech(adv,hiddenTotal?'주공, 아직 이름을 드러내지 않은 인재의 기척이 곳곳에 느껴집니다. 매력과 지력이 높은 장수를 보내 탐색하게 하십시오.':'주공, 지금은 탐색할 기척이 없습니다. 인재가 활동을 시작하면 이곳에 기척이 나타날 것입니다.','군사'):'<div class="adviceNote">군사를 임명하면 탐색·등용·전법·교란·외교에 보좌를 받습니다. [관직·임명]에서 임명해 보십시오.</div>')
+   body=top+(adv?speech(adv,hiddenTotal?'주공, 아직 이름을 드러내지 않은 인재의 기척이 곳곳에 느껴집니다. 매력과 지력이 높은 장수를 보내 탐색하게 하십시오.':'주공, 지금은 탐색할 기척이 없습니다. 인재가 활동을 시작하면 이곳에 기척이 나타날 것입니다.','군사'):'<div class="adviceNote">군사를 임명하면 탐색·등용·전법·교란·외교에 보좌를 받습니다. [임명]에서 임명해 보십시오.</div>')
      +sub('재야 인재는 처음에는 모습을 드러내지 않습니다. 도시를 탐색해 발견한 인재만 등용할 수 있습니다. 탐색은 명령 1회를 쓰며 도시마다 한 달에 한 번입니다.','dim')
      +head('영지 탐색','도시마다 월 1회 · 명령 1')+mine().map(k=>{
        const cc=city(k),hid=cc.reserve.length,done=cc.used.scout===S.turn,clue=hid?cityClue(k):''
@@ -2136,7 +2239,7 @@ actions.people=(tab=0,subTab=null)=>{
      const list=c.free.map(id=>[id,i])
      const rows=list.sort(([a],[b])=>persuasion(i,i,b)-persuasion(i,i,a)).map(([id])=>{
        const tried=S.hireLog[id]?.turn===S.turn,pct=persuasion(i,i,id,false)
-       return btn('offer '+id+' '+i,face(id)+'<div class="grow"><b>'+fullName(id)+'</b> '+tags(lord(id).k)+'<small>'+ageText(id)+' · 통 '+ability(id,0)+'　무 '+ability(id,1)+'　지 '+ability(id,2)+'　정 '+ability(id,3)+'</small></div><span class="'+(tried?'muted':'jade')+'">'+(tried?'교섭 완료':pct+'%')+'</span>'+ic('next'),'line candidate')
+       return btn('offer '+id+' '+i,face(id)+'<div class="grow"><b>'+fullName(id)+'</b> '+tags(lord(id).k)+'<small>'+ageText(id)+' · '+affinity(id)[0]+' · 통 '+ability(id,0)+'　무 '+ability(id,1)+'　지 '+ability(id,2)+'　정 '+ability(id,3)+'</small></div><span class="'+(tried?'muted':'jade')+'">'+(tried?'교섭 완료':pct+'%')+'</span>'+ic('next'),'line candidate')
      }).join('')
      const ready=list.filter(([id])=>S.hireLog[id]?.turn!==S.turn).sort(([a],[b])=>persuasion(i,i,b)-persuasion(i,i,a))
      const advLine=adv?speech(adv,c.free.length?(ready.length?'지금 등용할 수 있는 인재는 '+c.free.length+'명입니다. 가장 유력한 이는 '+fullName(ready[0][0])+'로 성공률 '+persuasion(i,i,ready[0][0],false)+'%입니다.':'이 도시의 인재는 이번 달 교섭을 마쳤습니다. 다음 달에 다시 찾아가십시오.'):'이 도시에는 아직 발견한 인재가 없습니다. 먼저 [인사 탐색]에서 인재를 찾아보십시오.','군사'):''
@@ -2150,9 +2253,9 @@ actions.people=(tab=0,subTab=null)=>{
      const list=adj[i].flatMap(j=>city(j).h.filter(id=>canApproach(i,j,id)).map(id=>[id,j]))
      const rows=list.sort(([a,j],[b,k])=>persuasion(i,k,b)-persuasion(i,j,a)).map(([id,j])=>{
        const tried=S.hireLog[id]?.turn===S.turn
-       return btn('offer '+id+' '+j,face(id)+'<div class="grow"><b>'+fullName(id)+'</b> '+tags(lord(id).k)+' '+officeChip(id)+'<small>'+ageText(id)+' · '+wn(j)+' · 충성 '+loyalty(id)+'</small></div><span class="'+(tried?'muted':'jade')+'">'+(tried?'교섭 완료':persuasion(i,j,id)+'%')+'</span>'+ic('next'),'line candidate')
+       return btn('offer '+id+' '+j,face(id)+'<div class="grow"><b>'+fullName(id)+'</b> '+tags(lord(id).k)+' '+officeChip(id)+'<small>'+ageText(id)+' · '+wn(j)+' · 충성 '+loyalty(id)+' · '+affinity(id)[0]+'</small></div><span class="'+(tried?'muted':'jade')+'">'+(tried?'교섭 완료':persuasion(i,j,id)+'%')+'</span>'+ic('next'),'line candidate')
      }).join('')
-     body=top+subTabs+head('인접 적장 회유','사절 '+offName(envoyAt(i)))+(adv?speech(adv,'적장의 마음은 쉽게 돌아서지 않습니다. 예물과 매력 높은 사절, 그리고 그 세력과의 우호가 힘이 됩니다.','군사'):'')+sub('접경 세력의 장수에게 제안합니다. 군주와 성을 홀로 지키는 장수, 휴전 중인 상대는 제외됩니다. 상대 세력과의 우호도가 떨어집니다.','dim')+(rows||'<div class="tabEmpty"><b>회유할 수 있는 인접 장수가 없습니다</b>국경에 인접한 적 장수만 접근할 수 있습니다.</div>')
+     body=top+subTabs+head('인접 적장 회유','사절 '+offName(envoyAt(i)))+(adv?speech(adv,'적장의 마음은 쉽게 돌아서지 않습니다. 예물과 매력 높은 사절도 중요하지만, 현 주군과의 인연이 깊으면 뜻을 돌리기 어렵습니다.','군사'):'')+sub('접경 세력의 장수에게 제안합니다. 군주와 성을 홀로 지키는 장수, 휴전 중인 상대는 제외됩니다. 상대 세력과의 우호도가 떨어집니다.','dim')+(rows||'<div class="tabEmpty"><b>회유할 수 있는 인접 장수가 없습니다</b>국경에 인접한 적 장수만 접근할 수 있습니다.</div>')
      foot=row(btn('people 1 0','발견 인재'),btn('officers','소속 무장 '+c.h.length+'명','primary'))
    }
  }
@@ -2202,10 +2305,18 @@ actions.people=(tab=0,subTab=null)=>{
  if(peopleTab===3){
    const ids=mine().flatMap(k=>city(k).h.map(id=>({id,k}))).sort((a,b)=>a.k-b.k||battleRating(b.id)-battleRating(a.id))
    const rows=ids.map(({id,k})=>btn('profile '+id+' people 3',face(id)+'<div class="grow"><b>'+fullName(id)+'</b> '+tags(lord(id).k)+' '+officeChip(id)+'<small>'+wn(k)+' · 충성 '+loyalty(id)+' · 통 '+ability(id,0)+'　무 '+ability(id,1)+'　지 '+ability(id,2)+'　정 '+ability(id,3)+'　매 '+ability(id,4)+'</small>'+gauge(loyalty(id))+'</div>'+ic('next'),'line candidate')).join('')
-   body=top+head('휘하 장수',ids.length+'명 · 충성 · 임명 현황')+sub('장수를 누르면 상세 정보를 봅니다. 관직·군사·태수는 [관직·임명]에서 바꿀 수 있습니다.','dim')+(rows||sub('아직 소속 장수가 없습니다.'))
+   body=top+head('휘하 장수',ids.length+'명 · 충성 · 임명 현황')+sub('장수를 누르면 상세 정보를 봅니다. 관직·군사·태수는 [임명]에서 바꿀 수 있습니다.','dim')+(rows||sub('아직 소속 장수가 없습니다.'))
    foot=row(btn('people 2','관직·임명'),btn('close','지도 복귀','primary'))
  }
- sheet(['인사 탐색','인사 등용','관직·임명','휘하 장수'][peopleTab],body,foot,'','tall',peopleTab===2)
+ if(peopleTab===4){
+   const list=myOfficers().filter(id=>id!==S.me).sort((a,b)=>loyalty(a)-loyalty(b))
+   body=top+head('포상 대상','충성이 낮은 순')+sub('금 250 · 명령 소모 없음 · 장수별 월 1회. 충성이 10 오릅니다. 충성 95 이상이면 내정 기본 효과 +2, 부대 공격력 +3%가 적용됩니다.')+list.map(id=>{
+     const v=loyalty(id),why=rewardBlock(id)
+     return btn('reward '+id,face(id)+'<div class="grow"><b>'+offName(id)+'</b> · '+wn(S.c.findIndex(c=>c.h.includes(id)))+'<small>충성 '+v+(v>=95?' · 헌신':'')+'</small>'+gauge(v,why?0:10)+'</div><span>'+(why||'+'+Math.min(10,100-v)+' 포상')+'</span>','line reward',!!why)
+   }).join('')+(!list.length?sub('포상할 휘하 장수가 없습니다.'):'')
+   foot=btn('close','지도 복귀','primary')
+ }
+ sheet(['인사 탐색','인사 등용','관직·임명','휘하 장수','장수 포상'][peopleTab],body,foot,'','tall',peopleTab===2)
  if(peopleTab===2)$$('[data-gov]').forEach(sel=>sel.onchange=()=>actions.setGov(+sel.dataset.gov,+sel.value))
 }
 actions.peopleAt=k=>{k=+k;if(!ours(k))return;actions.jump(k);actions.people(1)}
@@ -2325,7 +2436,11 @@ actions.setGov=(k,v)=>{
  saveGame();paintWorld();toast(wn(k)+' 태수를 '+(v?fullName(v):offName(best(k,3))+' (자동)')+'으로 정했습니다.');keepScroll=$('.inside')?.scrollTop??null;actions.people(2)
 }
 function invitation(id,external){
- const h=lord(id)
+ const h=lord(id),bond=tie(S.me,id),old=external?tie(officerLord(id),id):null
+ if(old&&old[2]>0)return '지금의 주군과 저는 오랜 인연으로 맺어졌습니다. 어찌 그 정을 쉽게 끊겠습니까?'
+ if(bond&&bond[2]<0)return '우리 사이의 묵은 앙금을 잊으라 하십니까? 먼저 그 까닭을 듣고 싶습니다.'
+ if(bond&&bond[2]>0)return '옛정을 생각해서라도 한 번은 뵙고 싶었습니다. 함께할 날을 기다렸지요.'
+ if(affinity(id)[1]<0)return '저와 주공은 난세를 헤쳐 나갈 방도가 꽤 다르군요. 제 의견도 받아 주시겠습니까?'
  if(S.hireLog[id]?.tries)return '다시 찾아오셨군요. 주공께서 품으신 뜻을 한 번 더 듣고 싶습니다.'
  if(external)return '지금 섬기는 분이 계십니다. 그 의리를 저버릴 만큼 큰 뜻을 품으셨습니까?'
  if(has(id,'내')||h.v[3]>=85)return '백성이 안심하고 농사를 지을 땅을 만들고 싶습니다. 주공의 생각은 어떠십니까?'
@@ -2336,6 +2451,7 @@ function invitation(id,external){
 function answerLine(id,success,outside){
  const h=lord(id)
  if(!success){
+   if(affinity(id)[1]<0)return '가고자 하는 길이 다릅니다. 오늘은 각자의 길을 걷는 편이 좋겠습니다.'
    if(outside)return '아직 옛 주군과의 의리를 저버릴 수 없습니다. 부디 이만 돌아가 주십시오.'
    if(h.v[2]>=85)return '아직은 때가 아닌 듯합니다. 천하의 형세를 조금 더 지켜보겠습니다.'
    return choose(['정성은 고맙습니다만, 아직 이곳을 떠날 수 없습니다.','지금은 주공을 따르기 어렵습니다. 훗날 다시 뵙겠습니다.','제게도 지켜야 할 약속이 있습니다. 오늘은 물러가 주십시오.'])
@@ -2352,10 +2468,10 @@ actions.offer=(n,j=S.sel,gift='0')=>{
  if(!canApproach(i,j,id))return actions.people(1,other?1:0)
  const g=visitCost(i,j,bonus),pct=persuasion(i,j,id,bonus),tried=S.hireLog[id]?.turn===S.turn,cause=tried?'이번 달 교섭 완료 · 다음 달 재도전':canPay(g)
  const bioLine='<div class="miniBio"><b>'+lord(id).han+' · '+lord(id).role+'</b><span>'+ageText(id)+' · '+wn(j)+(other?' · 충성 '+loyalty(id):' 재야')+(hintOf(id)?' · 연고 '+hintOf(id):'')+'</span></div>'
- const pair='<div class="tabs">'+btn('offer '+id+' '+j+' 0','설득',bonus?'':'active')+btn('offer '+id+' '+j+' 1','예물 동반 +450',bonus?'active':'')+'</div>'
+ const pair='<div class="tabs">'+btn('offer '+id+' '+j+' 0','설득',bonus?'':'active')+btn('offer '+id+' '+j+' 1','예물 +10%p · 금 450',bonus?'active':'')+'</div>'
  const who=envoyAt(i),adv=advisorId(S.me)
  const details=lord(id).k.map(k=>'<p class="skill">'+tags([k])+effects[k]+'</p>').join('')
- sheet('등용 교섭',speech(id,tried?'이번 달에는 이미 답을 드렸습니다. 다음 달에 다시 뵙지요.':invitation(id,other),other?faction(city(j).o):'재야')+bioLine+vitals(id)+details+(adv?'<div class="prepTip">'+speech(adv,advisorHireQuote(pct,tried),'군사')+'</div>':'')+pair+sub('사절 '+offName(who)+' · 매력 '+ability(who,4)+(adv?' · 군사 보좌 +'+advFx(S.me).hire+'%p':'')+(other?' · 상대 우호 −12':'')+(S.hireLog[id]?.tries?' · 재방문 보너스 +'+Math.min(S.hireLog[id].tries*9,27)+'%p':''),'dim'),
+ sheet('등용 교섭',speech(id,tried?'이번 달에는 이미 답을 드렸습니다. 다음 달에 다시 뵙지요.':invitation(id,other),other?faction(city(j).o):'재야')+bioLine+'<div class="bondBox">'+connections(i,j,id).map(([k,n])=>'<div>'+k+'<b class="'+(n<0?'red':'jade')+'">'+signed(n)+'%p</b></div>').join('')+'<small>교섭 상한 '+(other?48:82)+'% · 재방문 최대 +15%p</small></div>'+vitals(id)+details+(adv?'<div class="prepTip">'+speech(adv,advisorHireQuote(pct,tried),'군사')+'</div>':'')+pair+sub('사절 '+offName(who)+' · 매력 '+ability(who,4)+(adv?' · 군사 보좌 +'+advFx(S.me).hire+'%p':'')+(other?' · 상대 우호 −12':'')+(S.hireLog[id]?.tries?' · 재방문 보너스 +'+Math.min(S.hireLog[id].tries*5,15)+'%p':''),'dim'),
  '<div class="rangeTitle"><span>성공률 <b>'+pct+'%</b></span><small>'+money(g)+' / '+fmt(S.gold)+' · 명령 1</small></div>'+btn('hire '+id+' '+j+' '+Number(bonus),cause||'등용 제안','primary',!!cause),'people 1 '+Number(other),'audience',true)
 }
 actions.hire=(id,j,k)=>{
@@ -2491,7 +2607,7 @@ function monthAdvance(){
 ;
 document.documentElement.style.setProperty('--regalia','url('+art.emblems+')')
 const badge=j=>'<i aria-hidden="true" class="regalia" style="background-position:'+j%3*50+'% '+Math.floor(j/3)*100+'%"></i>'
-function badgeTitle(t){let j=[/내정|운영 방침|군주 메뉴/,/인재|인사|등용|교섭|재야|인물|관직|휘하|탐색/,/군사|방어전|수송/,/기술|대업|군보|기록/,/외교|세력 현황/,/출진|공략|전투/].findIndex(p=>p.test(t));return j<0?'':badge(j)}
+function badgeTitle(t){let j=[/내정|개발|보수|민심|운영 방침|군주 메뉴/,/인재|인사|포상|등용|교섭|재야|인물|관직|휘하|탐색/,/군사|방어전|수송/,/기술|대업|군보|기록/,/외교|세력 현황/,/출진|공략|전투/].findIndex(p=>p.test(t));return j<0?'':badge(j)}
 const scores=[['천하의 문'], ['깃발 아래'], ['봄 · 복사꽃'], ['여름 · 강물'], ['가을 · 낙엽'], ['겨울 · 설야'], ['궁중의 등불'], ['옥새와 서신'], ['출진의 북'], ['불타는 전장'], ['개선행렬'], ['저무는 별']]
 let musicMix={bg:46,fx:68,pick:-1},nowScore=-1
 const trackUrl=i=>'audio/'+String(i+1).padStart(2,'0')+'.mp3'
@@ -2603,6 +2719,7 @@ function validate(s){
  if(!s||![1,2,3,4].includes(s.v)||!who(s.me)||!num(s.diff,2)||!pos(s.sel)||!num(s.ap,9)||!Array.isArray(s.c)||s.c.length!==cities.length)return false
  if(!['','천하 통일','패망'].includes(s.over)||!['turn','gold','rice','wins','attacks'].every(k=>num(s[k])))return false
  const ok=t=>typeof t==='string'&&t.length<=300&&!/[<>&"'\x00-\x1f]/.test(t)
+ for(const table of [s.duties,s.rewards])if(table!=null&&(typeof table!=='object'||Array.isArray(table)||!Object.entries(table).every(([k,v])=>/^[1-9]\d{0,2}$/.test(k)&&+k<=445&&v===1)))return false
  if(s.civilPoints!=null&&!num(s.civilPoints))return false
  if(s.merit!=null&&!num(s.merit)||s.goal&&(!num(s.goal.i,3)||!num(s.goal.base)||!num(s.goal.end)||typeof s.goal.paid!=='boolean'))return false
  if(s.report&&(!pos(s.report.i)||!Array.isArray(s.report.news)||!s.report.news.every(ok)||s.report.event!=null&&!num(s.report.event,5)||!['g','r','n'].every(k=>num(s.report[k]))))return false
@@ -2746,7 +2863,7 @@ $('#import').onchange=async e=>{
  await loadGame(state);toast('저장 파일을 불러왔습니다.')}
  catch{toast('이 게임에서 내보낸 JSON 파일을 선택하세요.')}
 }
-actions.guide=()=>sheet('군주를 위한 길잡이','<div class="scenery" style="background-image:url('+art.town+')"></div>'+head('천하 통일')+sub('모든 적 세력을 무너뜨리면 승리합니다. 마지막 영지를 빼앗기면 패망합니다. 194년 군웅할거를 바탕으로 세력과 지리를 재구성했고 나이는 해가 바뀌면 한 살씩 오릅니다. 연령에 따른 강제 퇴장은 없습니다. 생년과 활동 시기에는 게임용 추정값이 포함됩니다. 인물록에서 도시와 등장 연도를 검색할 수 있습니다. 발견 인재 일람에서 지금까지 발견한 인재를 지역별로 찾으세요.')+head('다섯 시대')+sub('새 게임을 누르면 시대 선택 화면이 열립니다. 184년 황건의 난, 190년 반동탁 연합, 194년 군웅할거, 200년 관도대전, 208년 적벽대전 중 하나를 골라 그 시대의 군주로 시작합니다. 시대마다 시작 연도와 월, 세력의 영지·병력·장수, 숨겨진 재야 인재가 다릅니다. 신세력은 고른 시대의 공백지에서 거병합니다.')+head('신세력과 신장수')+sub('첫 화면의 신세력에서 군주 1명과 신장수 4명까지 등록합니다. 인물별로 능력 430점과 두 가지 특기를 배분할 수 있습니다. 등록한 신장수는 선택한 거점에서 군주와 함께 시작합니다.')+head('군주의 대업과 군보')+sub('지도 위 목표를 눌러 이번 계절의 혜택을 정하세요. 군주의 대업은 군주 메뉴에서도 열 수 있습니다. 매달 군보를 확인하고 격월로 열리는 군의에서 도시의 방침을 선택하세요. 방어전이 있으면 군의를 생략합니다.')+head('첫 달은 이렇게')+sub('194년 군웅할거의 유비로 시작해 소패에서 징병과 훈련을 한 뒤 광릉에 출진해 보세요. 관우와 장비를 보내고 유비는 소패에 남겨 수비를 맡길 수 있습니다.')+sub('지도를 밀어 이동하고 두 손가락으로 확대합니다. 도시를 누르면 정보와 명령이 열립니다. 위쪽 군주 초상에서 다음 달 수입과 세력 순위를 확인하세요.')+head('내정과 인사')+sub('명령은 매달 4~9회입니다. 농업은 군량을, 상업은 금을 늘립니다. 민심이 높을수록 생산량이 늘고 징병이 수월합니다. 장수에게 녹봉이, 병사에게 군량이 필요합니다.')+sub('재야 장수 등용과 외교에는 매력이 중요합니다. 담당 장수는 능력에 따라 자동 배정됩니다. 공훈 4마다 모든 능력치가 1씩 오릅니다. 군사에서 장수와 병력을 연결된 아군 도시로 옮기세요.')+head('관직과 군사')+sub('영지를 넓히면 관직이 열립니다. 영지 1곳에서 교위와 주부가 열리고, 7곳이면 대장군과 승상이 열립니다. [인사 → 관직·임명]에서 무관·문관 관직과 군사, 태수를 임명합니다. 무관은 지휘 병력·공격·방어를, 문관은 내정·수입·군량·충성을 돕습니다. 군사는 지력·정치에 따라 탐색·등용·전법·교란·외교를 보좌하며 출진과 등용 때 한마디 조언을 건넵니다. 녹봉은 도시 소비에 포함됩니다.')+head('태수와 민심')+sub('내정의 각 항목은 도시별로 한 달에 한 번씩 실행합니다. 태수의 정치가 수입과 개발량을 높입니다. 민심은 태수의 정치에 따라 안정되며, 높을수록 생산과 징병이 수월하고 낮으면 어려워집니다. 위임한 도시는 월말에 남은 명령을 하나씩 써서 지정한 사업을 진행합니다.')+head('인재와 교섭')+sub('재야 인재는 처음에는 모습을 드러내지 않습니다. [인사 → 인사 탐색]으로 도시를 수색해 발견한 인재만 등용 목록에 올라옵니다. 탐색은 명령 1회를 쓰고 도시마다 한 달에 한 번이며, 매력·지력·정치가 높은 장수일수록 잘 찾아냅니다. 연고가 있는 인물은 그 고을에서 더 잘 발견됩니다. 상대 세력의 접경 도시에서도 군주와 마지막 장수를 제외한 인재에게 접근할 수 있습니다.')+head('기술과 성장')+sub('한 달에 세력 전체에서 한 번, 금과 명령 1회로 한 분야를 한 단계 발전시킵니다. 여덟 분야를 5단계까지 올릴 수 있고 모든 보너스는 전체 도시에 즉시 적용됩니다.')+head('부대별 실시간 전투')+sub('출진 부대는 최대 네 개입니다. 장수를 눌러 편성하고 오른쪽 병종을 눌러 바꿉니다. 창병은 기병에, 기병은 궁병에, 궁병은 창병에 강합니다. 궁병은 근접전에 약합니다.')+sub('각 부대는 자동으로 교전합니다. 아군이나 아래 초상을 누른 뒤 빈 땅을 누르면 이동, 적을 누르면 집중 공격입니다. 고수는 현재 위치를 지킵니다. 일시 정지 중에도 명령할 수 있습니다.')+sub('전법은 충전되면 자동 발동합니다. 전법 수동으로 바꾸면 원하는 시점에 전법을 눌러 발동을 예약합니다. 전투는 최대 90초이며 시간 종료 시 수비군이 승리합니다. 개별 퇴각은 해당 부대만 전투에서 이탈합니다.')+head('요격과 농성')+sub('남의 공격을 받으면 방어전을 시작하기 전에 대응 방식을 고릅니다. 요격(야전)은 성 밖으로 나가 맞서 싸우는 것으로 기동·반격·역습과 돌격·매복·기병 전법이 강해지는 대신 성벽 보호가 없습니다. 농성(성 방어)은 성 안에서 버티는 것으로 성벽 내구도에 비례해 받는 피해가 크게 줄고 수성·궁술이 강해지지만 기동이 둔하고, 적의 공성으로 성벽 내구도가 깎여 무너지면 방어 보너스가 사라집니다. 선택 화면에서 성벽 수치, 양측 병력, 예상 유불리와 군사 추천을 확인하세요.')+sub('출진 편성에서는 상대 성벽과 군사의 예측(적이 농성할 가능성이 높습니다 / 요격해 올 가능성이 높습니다)을 봅니다. 전투 중에는 선택한 부대의 전법을 쓰고, 전술 버튼으로 일제 사격·역습 돌격·전군 돌격을 펼칩니다(재사용 16초). 속도는 1×/2×로 바꿉니다.')+head('점령과 수비')+sub('점령한 도시에는 출진 부대가 주둔합니다. 성벽은 방어전, 특히 농성에서 피해를 크게 줄여 줍니다. 침공 예고가 뜨면 다음 달을 누르기 전에 병력을 보충하거나 휴전을 교섭하세요.')+head('장수 특기 18종')+Object.entries(effects).map(([k,v])=>'<p class="skill">'+tags([k])+' '+v+'</p>').join(''),btn('close','확인','primary'),S?'menu':'','tall')
+actions.guide=()=>sheet('군주를 위한 길잡이','<div class="scenery" style="background-image:url('+art.town+')"></div>'+head('천하 통일')+sub('모든 적 세력을 무너뜨리면 승리합니다. 마지막 영지를 빼앗기면 패망합니다. 194년 군웅할거를 바탕으로 세력과 지리를 재구성했고 나이는 해가 바뀌면 한 살씩 오릅니다. 연령에 따른 강제 퇴장은 없습니다. 생년과 활동 시기에는 게임용 추정값이 포함됩니다. 인물록에서 도시와 등장 연도를 검색할 수 있습니다. 발견 인재 일람에서 지금까지 발견한 인재를 지역별로 찾으세요.')+head('다섯 시대')+sub('새 게임을 누르면 시대 선택 화면이 열립니다. 184년 황건의 난, 190년 반동탁 연합, 194년 군웅할거, 200년 관도대전, 208년 적벽대전 중 하나를 골라 그 시대의 군주로 시작합니다. 시대마다 시작 연도와 월, 세력의 영지·병력·장수, 숨겨진 재야 인재가 다릅니다. 신세력은 고른 시대의 공백지에서 거병합니다.')+head('신세력과 신장수')+sub('첫 화면의 신세력에서 군주 1명과 신장수 4명까지 등록합니다. 인물별로 능력 430점과 두 가지 특기를 배분할 수 있습니다. 등록한 신장수는 선택한 거점에서 군주와 함께 시작합니다.')+head('군주의 대업과 군보')+sub('지도 위 목표를 눌러 이번 계절의 혜택을 정하세요. 군주의 대업은 군주 메뉴에서도 열 수 있습니다. 매달 군보를 확인하고 격월로 열리는 군의에서 도시의 방침을 선택하세요. 방어전이 있으면 군의를 생략합니다.')+head('첫 달은 이렇게')+sub('194년 군웅할거의 유비로 시작해 소패에서 징병과 훈련을 한 뒤 광릉에 출진해 보세요. 관우와 장비를 보내고 유비는 소패에 남겨 수비를 맡길 수 있습니다.')+sub('지도를 밀어 이동하고 두 손가락으로 확대합니다. 도시를 누르면 정보와 명령이 열립니다. 위쪽 군주 초상에서 다음 달 수입과 세력 순위를 확인하세요.')+head('내정과 인사')+sub('명령은 매달 4~9회입니다. 농업은 군량을, 상업은 금을 늘립니다. 민심이 높을수록 생산량이 늘고 징병이 수월합니다. 장수에게 녹봉이, 병사에게 군량이 필요합니다.')+sub('재야 장수 등용과 외교에는 매력이 중요합니다. 등용 사절은 매력과 등용 특기에 따라 자동 배정됩니다. 공훈 4마다 모든 능력치가 1씩 오릅니다. 군사에서 장수와 병력을 연결된 아군 도시로 옮기세요.')+head('관직과 군사')+sub('영지를 넓히면 관직이 열립니다. 영지 1곳에서 교위와 주부가 열리고, 7곳이면 대장군과 승상이 열립니다. [인사 → 임명]에서 무관·문관 관직과 군사, 태수를 임명합니다. 무관은 지휘 병력·공격·방어를, 문관은 내정·수입·군량·충성을 돕습니다. 군사는 지력·정치에 따라 탐색·등용·전법·교란·외교를 보좌하며 출진과 등용 때 한마디 조언을 건넵니다. 녹봉은 도시 소비에 포함됩니다.')+head('태수와 민심')+sub('내정의 각 항목은 도시별로 한 달에 한 번씩 실행합니다. 태수의 정치는 월 생산량을, 담당 장수의 정치는 개발량을 높입니다. 담당 선택에서 장수를 누르면 즉시 시행합니다. 한 장수가 같은 달에 두 번째로 맡는 일부터는 효과가 25% 줄어듭니다. 위임 시에는 예상 효과가 가장 큰 장수가 맡습니다. 민심은 태수의 정치에 따라 안정되며, 높을수록 생산과 징병이 수월하고 낮으면 어려워집니다. 위임한 도시는 월말에 남은 명령을 하나씩 써서 지정한 사업을 진행합니다.')+head('포상과 인연')+sub('인사 → 포상에서 장수 한 명당 월 1회 금 250으로 충성을 최대 10 높입니다. 명령은 쓰지 않습니다. 충성은 매달 떨어지지 않으며 95 이상이면 내정 기본 효과 +2, 전투 공격력 +3%를 얻습니다. 군주와 후보의 능력 성향과 공통 특기로 궁합이 정해집니다. 군주 및 동료와의 인연과 현 주군에 대한 충성도 교섭에 반영됩니다. 인연은 게임 설정입니다.')+head('인재와 교섭')+sub('재야 인재는 처음에는 모습을 드러내지 않습니다. [인사 → 탐색]으로 도시를 수색해 발견한 인재만 등용 목록에 올라옵니다. 탐색은 명령 1회를 쓰고 도시마다 한 달에 한 번이며, 매력·지력·정치가 높은 장수일수록 잘 찾아냅니다. 연고가 있는 인물은 그 고을에서 더 잘 발견됩니다. 상대 세력의 접경 도시에서도 군주와 마지막 장수를 제외한 인재에게 접근할 수 있습니다.')+head('기술과 성장')+sub('한 달에 세력 전체에서 한 번, 금과 명령 1회로 한 분야를 한 단계 발전시킵니다. 여덟 분야를 5단계까지 올릴 수 있고 모든 보너스는 전체 도시에 즉시 적용됩니다.')+head('부대별 실시간 전투')+sub('출진 부대는 최대 네 개입니다. 장수를 눌러 편성하고 오른쪽 병종을 눌러 바꿉니다. 창병은 기병에, 기병은 궁병에, 궁병은 창병에 강합니다. 궁병은 근접전에 약합니다.')+sub('각 부대는 자동으로 교전합니다. 아군이나 아래 초상을 누른 뒤 빈 땅을 누르면 이동, 적을 누르면 집중 공격입니다. 고수는 현재 위치를 지킵니다. 일시 정지 중에도 명령할 수 있습니다.')+sub('전법은 충전되면 자동 발동합니다. 전법 수동으로 바꾸면 원하는 시점에 전법을 눌러 발동을 예약합니다. 전투는 최대 90초이며 시간 종료 시 수비군이 승리합니다. 개별 퇴각은 해당 부대만 전투에서 이탈합니다.')+head('요격과 농성')+sub('남의 공격을 받으면 방어전을 시작하기 전에 대응 방식을 고릅니다. 요격(야전)은 성 밖으로 나가 맞서 싸우는 것으로 기동·반격·역습과 돌격·매복·기병 전법이 강해지는 대신 성벽 보호가 없습니다. 농성(성 방어)은 성 안에서 버티는 것으로 성벽 내구도에 비례해 받는 피해가 크게 줄고 수성·궁술이 강해지지만 기동이 둔하고, 적의 공성으로 성벽 내구도가 깎여 무너지면 방어 보너스가 사라집니다. 선택 화면에서 성벽 수치, 양측 병력, 예상 유불리와 군사 추천을 확인하세요.')+sub('출진 편성에서는 상대 성벽과 군사의 예측(적이 농성할 가능성이 높습니다 / 요격해 올 가능성이 높습니다)을 봅니다. 전투 중에는 선택한 부대의 전법을 쓰고, 전술 버튼으로 일제 사격·역습 돌격·전군 돌격을 펼칩니다(재사용 16초). 속도는 1×/2×로 바꿉니다.')+head('점령과 수비')+sub('점령한 도시에는 출진 부대가 주둔합니다. 성벽은 방어전, 특히 농성에서 피해를 크게 줄여 줍니다. 침공 예고가 뜨면 다음 달을 누르기 전에 병력을 보충하거나 휴전을 교섭하세요.')+head('장수 특기 18종')+Object.entries(effects).map(([k,v])=>'<p class="skill">'+tags([k])+' '+v+'</p>').join(''),btn('close','확인','primary'),S?'menu':'','tall')
 function ending(){
  sheet('삼국영웅록','<div class="result good" style="background-image:linear-gradient(#09131555,#091315a8),url('+art.cover+')"><div>'+S.over+'</div><h2>'+fullName(S.me)+'군</h2></div>'+sub(today()+' · 재위 '+(S.turn+1)+'개월 · '+S.wins+'승')+sub(S.over==='패망'?'마지막 성마저 함락되었습니다. 다른 군주로 다시 도전하거나 직접 저장한 기록을 불러오세요.':'마지막 경쟁 세력을 꺾고 천하의 주인이 되었습니다.'),row(btn('endLoads','기록 불러오기'),btn('home','첫 화면','primary')),'lock')
 }

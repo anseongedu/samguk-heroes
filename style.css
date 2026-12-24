@@ -608,3 +608,42 @@ input[type=range]{min-height:44px}
 #combat .wallBar .wbTrack{width:48%}
 #combat:has(.wallBar) #plain{grid-row:2;grid-column:1;min-height:0;min-width:0}
 #combat #warMsg{top:37%;z-index:4}
+
+/* 4.3 · 성곽과 현판 */
+.pin .castle,.pin.capital .castle{position:absolute;bottom:38px;width:48px;height:32px;object-fit:fill;filter:drop-shadow(0 2px 1px #21170b96)}
+.pin.tier1 .castle{width:59px;height:39px}
+.pin.tier2 .castle{width:76px;height:51px}
+.pin .plate{position:absolute;top:37px;min-width:60px;background:linear-gradient(#443327,#211911 53%,#1a1613);border-radius:3px;border:1px solid #e2c48d;box-shadow:0 2px 3px #21120a99,inset 0 0 0 2px #21190e,inset 0 0 0 3px #ceac6544;padding:3px 9px 5px}
+.pin .plate:before,.pin .plate:after{content:'';position:absolute;top:7px;width:4px;height:4px;transform:rotate(45deg);background:#ecc67f}
+.pin .plate:before{left:4px}.pin .plate:after{right:4px}
+.pin.tier2 .plate{min-width:71px;border-color:#ffdb86}
+.pin.tier2 .plate b{font-size:17px;letter-spacing:.08em;color:#ffda83}
+.pin .flag{right:-3px;top:-1px;filter:drop-shadow(0 1px 1px #161311)}
+.pin.tier2 .flag{right:-8px;top:-7px}
+.pin.selected:before{top:22px;box-shadow:0 0 5px #fbd579;border-width:1px}
+.pin.selected:after,.pin.danger:after{top:-24px;animation:none}
+.pin.selected .plate b{color:#321c09}
+.far .pin .castle{height:26px;width:40px}
+.far .pin.tier1 .castle{height:31px;width:48px}
+.far .pin.tier2 .castle{height:38px;width:58px}
+.far .pin:not(.selected) .plate{min-width:51px;padding:3px 8px}
+.far .pin:not(.selected) .plate b{font-size:14px}
+.pin .plate small{font-variant-numeric:tabular-nums}
+.recommend,.bondBox>div{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.recommend{border-top:1px solid #d6b66835;padding-top:6px;color:#b7d8d8;font-size:12px}
+.recommend b,.workDelta,.reward>span:last-child{color:#ffda92}
+.workDelta{font:bold 19px var(--serif);text-align:right}
+.workDelta small{font:12px sans-serif}
+.bondBox{padding:9px 12px;margin:10px 0;background:#071b20;border:1px solid #a987505e;border-radius:6px;font-size:13px;line-height:1.8}
+.bondBox small{color:#c8b898}
+.reward>span:last-child{font-size:13px;white-space:nowrap}
+.reward:disabled{opacity:.75}
+.duty .grow small,.reward .grow small{white-space:normal}
+.personnel button:last-child{color:#ffe3a3;border-color:#cc9659}
+.personnel button:last-child.active{color:#fff5d1}
+#sheet .speech+.scorePanel{margin-bottom:12px}
+.cityName .townTier{display:inline-block;vertical-align:middle;color:#ffde98;font:600 11px sans-serif;border:1px solid #d5ae677a;border-radius:3px;padding:2px 4px;background:#241a0e99}
+.duty .workDelta{display:grid;justify-items:end;gap:3px;min-width:57px}
+.duty .workDelta small{display:block;color:#d0dddf;white-space:nowrap}
+.bondBox b.red{color:#ffa28a}
+@media(max-width:360px){#sheet.audience .tabs button{font-size:12px;padding-inline:2px}}
