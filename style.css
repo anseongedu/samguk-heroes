@@ -683,3 +683,15 @@ input[type=range]{min-height:44px}
 @media(prefers-reduced-motion:reduce){.duelist.struck .pic{animation:none}}
 #halt{bottom:86px}
 @media(orientation:landscape) and (max-height:560px){#commands{grid-template-columns:repeat(3,1fr)}#commands button{font-size:11.5px}}
+/* 4.5 · 감당 병력, 일괄 포상, 탐방 */
+.bulkAll{width:100%;min-height:54px;margin:6px 0}
+.roamRow{cursor:default}
+.loadPanel{border:1px solid #c2975b77;border-left:3px solid #e0b06a;border-radius:6px;background:linear-gradient(115deg,#213641,#12222b);padding:11px 12px;margin:8px 0}
+.loadPanel .between{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.loadPanel p{margin:8px 0 4px;font-size:13.5px;line-height:1.55;color:#ffe9c4;word-break:keep-all}
+.loadPanel>small{display:block;color:#c5d6d2;font-size:12px;line-height:1.55;word-break:keep-all}
+.loadRow{margin-top:9px;font-size:13px}.loadRow .red{color:#ff9d82}
+.loadBar{position:relative;display:block;height:10px;margin-top:5px;background:#0b1518;border-radius:3px;overflow:hidden}
+.loadBar i{position:absolute;top:0;bottom:0;left:0;background:#5fcab0}.loadBar i.over{background:#d8674c}
+.loadBar i.add{background:repeating-linear-gradient(115deg,#e9b75c 0 4px,#8d6426 4px 7px)}.loadBar i.add.over{background:repeating-linear-gradient(115deg,#ff8a6b 0 4px,#7c2f20 4px 7px)}
+.loadBar u{position:absolute;top:0;bottom:0;width:2px;margin-left:-1px;background:#fff3d0}
