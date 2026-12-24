@@ -647,3 +647,39 @@ input[type=range]{min-height:44px}
 .duty .workDelta small{display:block;color:#d0dddf;white-space:nowrap}
 .bondBox b.red{color:#ffa28a}
 @media(max-width:360px){#sheet.audience .tabs button{font-size:12px;padding-inline:2px}}
+
+/* 4.4 · 일기토, 사기, 날씨, 열전 */
+@media not all and (orientation:landscape) and (max-height:560px){#commands{grid-template-columns:repeat(4,1fr)}}
+#commands button{padding-inline:2px;gap:3px;font-size:12.5px}
+#commands .ic{width:15px;height:15px;flex:none}
+.squad u{position:absolute;left:0;bottom:4px;height:3px;background:#ffd36b;text-decoration:none}
+.squad{padding-bottom:13px!important}
+.squad.shaken u{background:#ff6b52}.squad.shaken small{color:#ffb09c}
+.adviceNote.sky b{color:#ffe3a3}
+.rankChip.hurtChip{background:#4a201a;color:#ffc6b5;border-color:#c97766aa}
+.dispatch.ill{color:#ffc1ae}.dispatch.ill:before{color:#ff8a6b}
+.line.selectable.picked .i-check{opacity:1;color:#8ff5dc}.line.selectable:not(.picked) .i-check{opacity:.18}
+.duelStage{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;padding:14px 10px;border:1px solid #c89b58aa;border-radius:6px;background-position:center;background-size:cover}
+.duelist{display:grid;justify-items:center;gap:4px;text-align:center;min-width:0}
+.duelist .pic{width:min(27vw,108px);height:min(32vw,128px);border:2px solid #6fd4bb;border-radius:6px;object-fit:cover}
+.duelist.foe .pic{border-color:#e0785a}
+.duelist b{font:700 19px var(--serif);color:#fff1cf}.duelist small{color:#e7dcc0;font-size:12px}
+.duelist.struck .pic{animation:struck .38s}
+@keyframes struck{0%,60%{transform:translateX(-7px);filter:brightness(1.9)}30%,80%{transform:translateX(7px)}100%{transform:none}}
+.duelHp{display:block;width:100%;max-width:120px;height:8px;background:#0b1518;border:1px solid #0009;border-radius:4px;overflow:hidden}
+.duelHp i{display:block;height:100%;background:#6fd4bb;transition:width .3s}.duelist.foe .duelHp i{background:#e8765a}
+.duelMid{display:grid;justify-items:center;gap:4px;color:#ffda8e}.duelMid .ic{width:30px;height:30px}.duelMid b{font:700 20px var(--serif)}
+.duelMoves{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;margin:10px 0}
+.duelMoves button{display:grid;justify-items:center;align-content:start;gap:4px;padding:11px 5px;min-height:112px;white-space:normal}
+.duelMoves b{font:700 18px var(--serif);color:#ffe2a7}.duelMoves small{font-size:11.5px;line-height:1.4;color:#d6e4df;font-weight:400}
+.duelMoves .ic{width:24px;height:24px}
+.duelEnd{text-align:center;font:700 32px var(--serif);color:#ffe08f;margin:12px 0 4px}.duelEnd.loss{color:#ffaf99}.duelEnd.draw{color:#cfe5df}
+.scroll44{background:linear-gradient(100deg,#e6d2a6,#f5e7c6 45%,#e2cb98);color:#38240f;border:1px solid #9d7740;border-radius:4px;padding:15px 17px;margin:12px 0;box-shadow:inset 0 0 22px #a4763a55}
+.scroll44 h3{color:#6b2115;border:0;margin:0 0 8px;font:700 20px var(--serif)}
+.bulk{display:grid;gap:2px;white-space:normal;line-height:1.35;font-size:13px;text-align:center}.bulk small{font-size:11.5px;font-weight:400}
+.scroll44 p{word-break:keep-all;margin:7px 0;line-height:1.75;font-size:14.5px}
+#legLead,#legTo{flex:1;min-width:0}
+@media(max-width:365px){#commands button{font-size:11.5px}.duelMoves small{font-size:11px}}
+@media(prefers-reduced-motion:reduce){.duelist.struck .pic{animation:none}}
+#halt{bottom:86px}
+@media(orientation:landscape) and (max-height:560px){#commands{grid-template-columns:repeat(3,1fr)}#commands button{font-size:11.5px}}
