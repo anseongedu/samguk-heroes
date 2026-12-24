@@ -3630,7 +3630,7 @@ function slots(write){
   const text=d?'<b>'+cleanName(d.custom?.name||H[d.me].name)+'군 · '+dateOf(d)+'</b><small>'+scenarioShort(d)+' · '+(d.battle?'전투 중':d.over?d.over:'도시 '+own+'곳')+' · '+d.wins+'승</small>'+(at?'<small>'+at+' 저장</small>':''):'<b>비어 있음</b><small>'+(write?i?'누르면 지금 상황을 저장합니다':'명령을 내리면 저장됩니다':'저장한 기록이 없습니다')+'</small>'
   return btn((write?'write ':'read ')+i,pict+'<div class="grow"><em>'+title+'</em>'+text+'</div><span class="slotGo">'+(write?(i?d?'덮어쓰기':'저장':'자동'):'불러오기')+'</span>','line slot'+(i?'':' auto')+(d?'':' vacant'),write?!i:!d)
  }
- sheet(write?'진행 상황 저장':'불러오기',(write?head('저장 슬롯','3개'):head('이어서 하기'))+(write?[1,2,3]:[0,1,2,3]).map(card).join('')+(write?head('자동 저장')+card(0):'')+sub(write?'명령을 내릴 때마다 자동 저장합니다. 슬롯 세 곳에 저장한 기록은 새 게임을 시작해도 그대로 남습니다.':'불러오면 현재 자동 저장이 선택한 기록으로 바뀝니다.'),btn(write?'out':'in',ic('change')+(write?'진행 파일 내보내기':'저장 파일 가져오기'),'primary'),S?'menu':'','slotSheet')
+ sheet(write?'진행 상황 저장':'불러오기',(write?head('저장 슬롯','3개'):head('이어서 하기'))+(write?[1,2,3]:[0,1,2,3]).map(card).join('')+(write?head('자동 저장')+card(0):'')+sub(write?'명령을 내릴 때마다 자동 저장합니다. 슬롯 세 곳에 저장한 기록은 새 게임을 시작해도 그대로 남습니다.':'불러오면 현재 자동 저장이 선택한 기록으로 바뀝니다.'),btn('close',write?'지도 복귀':'닫기','primary'),S?'menu':'','slotSheet')
 }
 
 // ── 4.4 전장 표시 ─────────────────────────────────────────────────────
@@ -3705,14 +3705,18 @@ const scores=[['천하의 문'], ['깃발 아래'], ['봄 · 복사꽃'], ['여�
 let musicMix={bg:46,fx:68,pick:-1},nowScore=-1
 const trackUrl=i=>'audio/'+String(i+1).padStart(2,'0')+'.mp3'
 try{const z=JSON.parse(localStorage.getItem('sgyr-musicMix'));if(z&&[z.bg,z.fx,z.pick].every(Number.isInteger)&&z.bg>=0&&z.bg<=100&&z.fx>=0&&z.fx<=100&&z.pick>=-1&&z.pick<scores.length)musicMix=z}catch{}
+// 4.8 · 지도에서는 메뉴를 열거나 달을 넘겨도 한 곡이 끝까지 이어지고, 끝나면 다음 곡으로 넘어간다.
+const air={track:null,step:0,at:0}
+let onWorld=false,battleAt=0,fadeEnd=0
+const worldAir=()=>musicMix.pick<0&&mode==='world'&&!S?.over||musicMix.pick<0&&mode==='battle'&&!battleReady()
+const battleReady=()=>battleAt&&performance.now()-battleAt>900
+function nextAir(){air.step++;air.track=air.step%2?(air.step%4===1?6:7):2+season();air.at=0}
 function scoreNow(){
  if(musicMix.pick>=0)return musicMix.pick
- if(S?.result)return S.result.win?10:11
- if(S?.over)return S.over==='패망'?11:10
- if(mode==='battle')return 9
- const h=veil.hidden?'':panel.getAttribute('aria-label')||''
- if(mode==='title')return /시대 선택|군주 선택|신세력|시작|난이도|신장수|군주 등록|초상 선택/.test(h)?1:0
- return /출진|공략|방어전|군사/.test(h)?8:/외교|교섭/.test(h)?7:/내정|인재|인사|기술|대업|군주 메뉴|관직|임명|탐색|군보|태수/.test(h)?6:2+season()
+ if(mode==='title'||!S)return 0
+ if(S.over)return S.over==='패망'?11:10
+ if(mode==='battle'&&battleReady())return 9
+ return air.track??=2+season()
 }
 let bgm=null,playingRequest=0,audioBlocked=false,priorMix=[46,68],bgGain,sourceNode
 try{const old=JSON.parse(localStorage.getItem('sgyr-levels'));if(Array.isArray(old)&&old.length===2&&old.every(x=>Number.isInteger(x)&&x>=0&&x<=100))priorMix=old}catch{}
@@ -3734,6 +3738,7 @@ function unlockAudio(){
     bgGain=soundCtx.createGain();bgGain.gain.value=0;bgGain.connect(soundCtx.destination)
     sourceNode=soundCtx.createMediaElementSource(bgm);sourceNode.connect(bgGain)
   }catch{bgGain=null}
+  bgm.onended=()=>{if(onWorld){nextAir();conduct();bgStatus()}}
   bgm.onplaying=()=>{audioBlocked=false;bgStatus()}
   bgm.onerror=()=>{audioBlocked=true;bgStatus()}
   setInterval(conduct,250)
@@ -3744,12 +3749,24 @@ function unlockAudio(){
 function conduct(){
  if(!bgm)return
  if(!musicMix.bg||document.hidden){if(!bgm.paused)bgm.pause();return}
- const i=scoreNow(),switching=i!==nowScore
- if(switching){playingRequest=0;audioBlocked=false;nowScore=i;bgm.src=trackUrl(i)}
- if(bgGain){
-  const gain=bgGain.gain,t=soundCtx.currentTime,target=musicMix.bg/100
-  if(switching||bgGain.level!==target){gain.cancelScheduledValues(t);gain.setValueAtTime(switching?0:gain.value,t);gain.linearRampToValueAtTime(target,t+(switching?.45:.06));bgGain.level=target}
- }else bgm.volume=musicMix.bg/100
+ const now=performance.now()
+ battleAt=mode==='battle'?battleAt||now:0
+ const i=scoreNow(),world=worldAir(),gain=bgGain?.gain,target=musicMix.bg/100
+ let fresh=false
+ if(i!==nowScore){
+  // 흐르던 곡을 먼저 줄인 뒤 바꾼다.
+  if(gain&&nowScore>=0&&!bgm.paused&&!fadeEnd){const t=soundCtx.currentTime;gain.cancelScheduledValues(t);gain.setValueAtTime(gain.value,t);gain.linearRampToValueAtTime(0,t+.6);bgGain.level=-1;fadeEnd=now+620}
+  if(fadeEnd&&now<fadeEnd)return
+  fadeEnd=0
+  if(onWorld&&!world)air.at=bgm.currentTime||0
+  const back=world&&!onWorld?air.at:0
+  playingRequest=0;audioBlocked=false;nowScore=i;fresh=true;bgm.src=trackUrl(i)
+  if(back>1)bgm.addEventListener('loadedmetadata',()=>{if(nowScore===i&&back<bgm.duration-1)try{bgm.currentTime=back}catch{}},{once:true})
+ }else fadeEnd=0
+ onWorld=world;bgm.loop=!world
+ if(gain){
+  if(fresh||bgGain.level!==target){const t=soundCtx.currentTime;gain.cancelScheduledValues(t);gain.setValueAtTime(fresh?0:gain.value,t);gain.linearRampToValueAtTime(target,t+(fresh?.9:.12));bgGain.level=target}
+ }else bgm.volume=target
  if(!audioBlocked)playTrack()
 }
 function cue(k){
@@ -3761,7 +3778,7 @@ function cue(k){
 }
 function audioMenu(){
  const slider=(k,l)=>'<label class="mix">'+l+'<input type="range" min="0" max="100" id="musicMix'+k+'" value="'+musicMix[k]+'"><b>'+musicMix[k]+'</b></label>'
- sheet('궁중 악방',bannerArt(art.town,'악곡 열두 수','자동 연주를 선택하면 계절과 전황에 맞춰 곡이 바뀝니다.')+slider('bg','배경음악')+slider('fx','효과음')+btn('listen -1','자동 연주'+(musicMix.pick<0?'　◆ '+scores[scoreNow()][0]:''),musicMix.pick<0?'primary autoSong':'autoSong')+'<div id="nowMusic" role="status"></div><div class="opts">'+scores.map(([n],j)=>btn('listen '+j,(musicMix.pick===j?'♫ ':'')+n,musicMix.pick===j?'primary':'')).join('')+'</div>',row(btn('silence',musicMix.bg||musicMix.fx?'모두 끄기':'소리 켜기'),btn('close','확인','primary')))
+ sheet('궁중 악방',bannerArt(art.town,'악곡 열두 수','자동 연주는 지도에서 메뉴를 열거나 달을 넘겨도 곡이 끊기지 않고 차례로 이어집니다. 전투가 시작되면 전장의 곡으로 바뀌고, 끝나면 듣던 곡이 이어집니다.')+slider('bg','배경음악')+slider('fx','효과음')+btn('listen -1','자동 연주'+(musicMix.pick<0?'　◆ '+scores[scoreNow()][0]:''),musicMix.pick<0?'primary autoSong':'autoSong')+'<div id="nowMusic" role="status"></div><div class="opts">'+scores.map(([n],j)=>btn('listen '+j,(musicMix.pick===j?'♫ ':'')+n,musicMix.pick===j?'primary':'')).join('')+'</div>',row(btn('silence',musicMix.bg||musicMix.fx?'모두 끄기':'소리 켜기'),btn('close','확인','primary')))
  bgStatus()
  for(const k of ['bg','fx']){
   const el=$('#musicMix'+k)
@@ -3798,7 +3815,7 @@ function saveGame(slot=0){
  const data=JSON.stringify(S)
  volatileStore[slot]=data
  try{localStorage.setItem(baseKey+slot,data);try{localStorage.setItem(baseKey+slot+'-at',String(Date.now()))}catch{}return true}catch{
-  if(!warnedStorage||slot)toast('기기 저장을 사용할 수 없습니다. 저장 파일로 내보내세요.',4000)
+  if(!warnedStorage||slot)toast('이 브라우저에서는 저장할 수 없습니다. 사생활 보호 모드인지 확인하세요.',4000)
   warnedStorage=true;return false
  }
 }
@@ -3930,7 +3947,7 @@ actions.continue=()=>loadGame(readSave(0))
 actions.menu=()=>{
  const entries=[['star','군주의 대업','objectives'],['flag','천명','crown'],['war','군단','legions'],['gift','보물','treasure'],['people','포로','captives'],['loud','음악 설정','audio'],['safe','저장','saves'],['book','불러오기','loads'],['people','인물록','roster'],['flag','세력 현황','nation'],['book','기술 개발','study'],['people','참모 조언','advice'],['scroll','군정 기록','log'],['map','도시 일람','cities'],['star','도움말','guide'],['home','첫 화면','home']]
  if(entries.length%2)entries.push(['people','포상','people 4'])
- sheet('군주 메뉴','<div class="lordInfo">'+face(S.me,'lg')+'<div><h2>'+faction(S.me)+'</h2>'+sub(scenarioTitle(S)+' · '+today()+' · 도시 '+mine().length+'곳 · '+S.wins+'승')+'</div>'+ib('audio',musicMix.bg||musicMix.fx?'loud':'mute','음악과 효과음')+'</div><div class="opts">'+entries.map(([k,l,a])=>btn(a,ic(k)+l)).join('')+'</div>'+sub('이 기기의 브라우저에 자동 저장됩니다. 다른 기기로 옮기려면 저장에서 파일을 내보내세요.'),btn('close','지도 복귀','primary'))
+ sheet('군주 메뉴','<div class="lordInfo">'+face(S.me,'lg')+'<div><h2>'+faction(S.me)+'</h2>'+sub(scenarioTitle(S)+' · '+today()+' · 도시 '+mine().length+'곳 · '+S.wins+'승')+'</div>'+ib('audio',musicMix.bg||musicMix.fx?'loud':'mute','음악과 효과음')+'</div><div class="opts">'+entries.map(([k,l,a])=>btn(a,ic(k)+l)).join('')+'</div>'+sub('이 기기의 브라우저에 자동 저장됩니다. 지도 아래의 저장에서 슬롯 세 곳에 따로 남길 수 있습니다.'),btn('close','지도 복귀','primary'))
 }
 actions.home=()=>{saveIfCurrent();home()}
 const slotDesc=s=>cleanName(s.custom?.name||H[s.me].name)+'군 · '+scenarioShort(s)+' · '+dateOf(s)
@@ -3939,20 +3956,6 @@ actions.loads=()=>slots(false)
 actions.write=i=>{if(readSave(i))sheet('저장 슬롯 '+i+' 덮어쓰기',sub('기존 기록을 현재 진행 상황으로 교체할까요?'),row(btn('saves','취소'),btn('writeNow '+i,'저장','primary')),'saves');else actions.writeNow(i)}
 actions.writeNow=i=>{const ok=saveGame(+i);slots(true);if(ok)toast('저장 슬롯 '+i+'에 저장했습니다.')}
 actions.read=i=>loadGame(readSave(i))
-actions.out=()=>{
- const link=document.createElement('a'),url=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}))
- link.download='삼국영웅록_'+fullName(S.me)+'_'+today().replace(' ','')+'.json';link.href=url
- document.body.appendChild(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),5000)
-}
-actions.in=()=>$('#import').click()
-$('#import').onchange=async e=>{
- const f=e.target.files[0];e.target.value=''
- if(!f)return
- try{if(f.size>500000)throw Error()
- const state=JSON.parse(await f.text());if(!validate(state))throw Error()
- await loadGame(state);toast('저장 파일을 불러왔습니다.')}
- catch{toast('이 게임에서 내보낸 JSON 파일을 선택하세요.')}
-}
 actions.guide=()=>sheet('군주를 위한 길잡이','<div class="scenery" style="background-image:url('+art.town+')"></div>'+head('천하 통일')+sub('모든 적 세력을 무너뜨리면 승리합니다. 영지가 늘면 군주 메뉴의 천명에서 왕위에 오르고, 영지 36곳에서 천하 통일을 선포할 수 있습니다. 걸어온 길에 따라 결말과 열전이 달라집니다. 마지막 영지를 빼앗기면 패망합니다. 194년 군웅할거를 바탕으로 세력과 지리를 재구성했고 나이는 해가 바뀌면 한 살씩 오릅니다. 연령에 따른 강제 퇴장은 없습니다. 생년과 활동 시기에는 게임용 추정값이 포함됩니다. 인물록에서 도시와 등장 연도를 검색할 수 있습니다. 발견 인재 일람에서 지금까지 발견한 인재를 지역별로 찾으세요.')+head('다섯 시대')+sub('새 게임을 누르면 시대 선택 화면이 열립니다. 184년 황건의 난, 190년 반동탁 연합, 194년 군웅할거, 200년 관도대전, 208년 적벽대전 중 하나를 골라 그 시대의 군주로 시작합니다. 시대마다 시작 연도와 월, 세력의 영지·병력·장수, 숨겨진 재야 인재가 다릅니다. 신세력은 고른 시대의 공백지에서 거병합니다.')+head('신세력과 신장수')+sub('첫 화면의 신세력에서 군주 1명과 신장수 4명까지 등록합니다. 인물별로 능력 430점과 두 가지 특기를 배분할 수 있습니다. 등록한 신장수는 선택한 거점에서 군주와 함께 시작합니다.')+head('군주의 대업과 군보')+sub('지도 위 목표를 눌러 이번 계절의 혜택을 정하세요. 군주의 대업은 군주 메뉴에서도 열 수 있습니다. 매달 군보를 확인하고 격월로 열리는 군의에서 도시의 방침을 선택하세요. 방어전이 있으면 군의를 생략합니다. 사건은 계절에 맞춰 찾아오고 어떤 선택은 몇 달 뒤 소식으로 돌아옵니다. 석 달마다 풍년이나 재해가 오며, 민심 75 이상인 도시는 재해 피해가 절반입니다.')+(S&&mode==='world'?btn('coachStart',ic('star')+'첫 판 길잡이 켜기','outline bulkAll'):'')+head('첫 달은 이렇게')+sub('194년 군웅할거의 유비로 시작해 소패에서 징병과 훈련을 한 뒤 광릉에 출진해 보세요. 관우와 장비를 보내고 유비는 소패에 남겨 수비를 맡길 수 있습니다.')+sub('지도를 밀어 이동하고 두 손가락으로 확대합니다. 도시를 누르면 정보와 명령이 열립니다. 위쪽 군주 초상에서 다음 달 수입과 세력 순위를 확인하세요. 영토는 세력마다 다른 색으로 칠해지고 금색 선이 아군의 국경입니다. 지도 오른쪽 아래의 지도 단추에서 이름표 크기와 색을 바꿀 수 있습니다. 지도 아래의 저장을 누르면 슬롯 세 곳에 진행 상황을 남깁니다.')+head('내정과 인사')+sub('명령은 매달 4~9회입니다. 농업은 군량을, 상업은 금을 늘립니다. 민심이 높을수록 생산량이 늘고 징병이 수월합니다. 장수에게 녹봉이, 병사에게 군량이 필요합니다.')+sub('재야 장수 등용과 외교에는 매력이 중요합니다. 등용 사절은 매력과 등용 특기에 따라 자동 배정됩니다. 공훈 4마다 모든 능력치가 1씩 오릅니다. 군사에서 장수와 병력을 연결된 아군 도시로 옮기세요.')+head('관직과 군사')+sub('영지를 넓히면 관직이 열립니다. 영지 1곳에서 교위와 주부가 열리고, 7곳이면 대장군과 승상이 열립니다. [인사 → 임명]에서 무관·문관 관직과 군사, 태수를 임명합니다. 무관은 지휘 병력·공격·방어를, 문관은 내정·수입·군량·충성을 돕습니다. 군사는 지력·정치에 따라 탐색·등용·전법·교란·외교를 보좌하며 출진과 등용 때 한마디 조언을 건넵니다. 녹봉은 도시 소비에 포함됩니다.')+head('태수와 민심')+sub('내정의 각 항목은 도시별로 한 달에 한 번씩 실행합니다. 태수의 정치는 월 생산량을, 담당 장수의 정치는 개발량을 높입니다. 담당 선택에서 장수를 누르면 즉시 시행합니다. 한 장수가 같은 달에 두 번째로 맡는 일부터는 효과가 25% 줄어듭니다. 위임 시에는 예상 효과가 가장 큰 장수가 맡습니다. 민심은 태수의 정치에 따라 안정되며, 높을수록 생산과 징병이 수월하고 낮으면 어려워집니다. 위임한 도시는 월말에 남은 명령을 하나씩 써서 지정한 사업을 진행합니다.')+head('포상과 인연')+sub('인사 → 포상에서 장수 한 명당 월 1회 금 250으로 충성을 최대 10 높입니다. 모두 포상을 누르면 한 번에 끝나며, 금이 모자라면 충성이 낮은 장수부터 받습니다. 명령은 쓰지 않습니다. 충성은 매달 1씩 떨어집니다. 그달에 내정이나 전투를 맡은 장수는 떨어지지 않고 관직·군사·태수는 절반만 떨어집니다. 군주와 좋은 인연이 있는 장수와 신장수는 변하지 않습니다. 60 미만이면 능률이 떨어지고 45 미만이면 재야나 이웃 세력으로 떠날 수 있습니다. 95 이상이면 내정 기본 효과 +2, 전투 공격력 +3%를 얻습니다. 군주와 후보의 능력 성향과 공통 특기로 궁합이 정해집니다. 군주 및 동료와의 인연과 현 주군에 대한 충성도 교섭에 반영됩니다. 인연은 게임 설정입니다.')+head('인재와 교섭')+sub('재야 인재는 처음에는 모습을 드러내지 않습니다. [인사 → 탐색]으로 도시를 수색해 발견한 인재만 등용 목록에 올라옵니다. 탐색은 명령 1회를 쓰고 도시마다 한 달에 한 번이며, 매력·지력·정치가 높은 장수일수록 잘 찾아냅니다. 연고가 있는 인물은 그 고을에서 더 잘 발견됩니다. 상대 세력의 접경 도시에서도 군주와 마지막 장수를 제외한 인재에게 접근할 수 있습니다.')+head('포로')+sub('적의 도시를 점령하면 달아나지 못한 장수를 사로잡습니다. 기병이 함께 가면 더 잘 붙잡고, 군주는 마지막 성이 떨어질 때 붙잡힙니다. 포로는 등용·석방·몸값·처형 가운데 고르거나 가두어 둘 수 있습니다. 석방은 우호와 평판을 높이고 뒷날 등용에 도움이 됩니다. 처형은 되돌릴 수 없고 모든 세력의 우호와 앞으로의 설득에 나쁜 영향을 줍니다.')+head('보물')+sub('무기, 명마, 서책, 진귀한 보물 28점이 있습니다. 적장을 사로잡거나 일기토에서 이기고, 도시를 점령하고, 탐방하고, 보물상을 만나 얻습니다. 군주 메뉴의 보물에서 장수에게 하사하면 능력과 충성이 오릅니다. 장수 한 사람이 갈래마다 하나씩 지닐 수 있습니다.')+head('탐방')+sub('내릴 명령이 없으면 [인사 → 탐색]의 탐방으로 장수를 보내 금이나 군량을 얻으세요. 자동 탐방을 켜 두면 달을 넘길 때 남은 명령을 알아서 씁니다. 위임한 도시와 군단이 먼저 움직입니다.')+head('감당할 수 있는 병력')+sub('군사 화면에서 도시와 세력이 매달 생산하는 군량으로 먹일 수 있는 병력을 보여 줍니다. 세력 전체 한도를 넘기면 비축 군량이 줄고, 바닥나면 병력이 흩어집니다. 농업, 민심, 태수의 정치와 농정·군수 기술이 한도를 높입니다.')+head('기술과 성장')+sub('한 달에 세력 전체에서 한 번, 금과 명령 1회로 한 분야를 한 단계 발전시킵니다. 여덟 분야를 5단계까지 올릴 수 있고 모든 보너스는 전체 도시에 즉시 적용됩니다.')+head('부대별 실시간 전투')+sub('출진 부대는 최대 네 개입니다. 장수를 눌러 편성하고 오른쪽 병종을 눌러 바꿉니다. 창병은 기병에, 기병은 궁병에, 궁병은 창병에 강합니다. 궁병은 근접전에 약합니다.')+sub('각 부대는 자동으로 교전합니다. 아군이나 아래 초상을 누른 뒤 빈 땅을 누르면 이동, 적을 누르면 집중 공격입니다. 고수는 현재 위치를 지킵니다. 일시 정지 중에도 명령할 수 있습니다.')+sub('전법은 충전되면 자동 발동합니다. 전법 수동으로 바꾸면 원하는 시점에 전법을 눌러 발동을 예약합니다. 전투는 최대 90초이며 시간 종료 시 수비군이 승리합니다. 개별 퇴각은 해당 부대만 전투에서 이탈합니다.')+head('측면과 사기')+sub('부대 앞의 화살표가 바라보는 방향입니다. 측면을 치면 피해가 30%, 배후를 치면 60% 늘고 적의 사기가 크게 떨어집니다. 우회를 누르면 고른 부대가 표적의 옆과 뒤로 돌아갑니다. 노란 막대가 사기이며 바닥나면 병력이 남아도 전장을 떠납니다.')+head('지형과 날씨')+sub('숲에서는 3초 머문 부대가 매복해 첫 공격이 60% 강해집니다. 산지의 고지는 공격과 방어, 궁병 사거리에 유리합니다. 강물에 들어가면 느려지고 피해를 더 받습니다. 평지에서는 기병이 강합니다. 비는 화공과 활을, 눈은 이동을 방해하고 강풍은 화공을 키웁니다. 날씨는 출진 준비에서 미리 볼 수 있습니다.')+head('공성전')+sub('성문이 닫혀 있으면 창병과 기병은 성문부터 부숩니다. 창병이 가장 빠르고, 충차를 맡기면 4배 빨라집니다. 운제를 맡은 창병이 성벽에 닿아 있는 동안에는 성루의 화살이 멎고 수비군의 방어 보너스가 줄어듭니다. 성루는 가까운 부대에 화살을 쏘고, 적 수비대는 호위 없는 궁병을 향해 출격합니다. 방어할 때는 성문 출격으로 나가 싸울 수 있습니다.')+head('일기토')+sub('적장과 가까워지면 일기토를 걸 수 있습니다. 강공은 필살을, 필살은 방어를, 방어는 강공을 이깁니다. 적장의 기색을 읽어 세 합을 겨루세요. 진 쪽은 부상을 입고 군 전체의 사기가 떨어집니다. 한 전투에 두 번까지 벌어집니다.')+head('후반의 천하')+sub('영지 12곳부터 외교에서 도시 3곳 이하인 세력에 항복을 권할 수 있습니다. 아군 병력이 상대의 5배를 넘어야 합니다. 영지 10곳부터 군단을 편성해 도시와 목표를 맡기면 군주의 명령 없이 매달 스스로 움직입니다.')+head('요격과 농성')+sub('남의 공격을 받으면 방어전을 시작하기 전에 대응 방식을 고릅니다. 요격(야전)은 성 밖으로 나가 맞서 싸우는 것으로 기동·반격·역습과 돌격·매복·기병 전법이 강해지는 대신 성벽 보호가 없습니다. 농성(성 방어)은 성 안에서 버티는 것으로 성벽 내구도에 비례해 받는 피해가 크게 줄고 수성·궁술이 강해지지만 기동이 둔하고, 적의 공성으로 성벽 내구도가 깎여 무너지면 방어 보너스가 사라집니다. 선택 화면에서 성벽 수치, 양측 병력, 예상 유불리와 군사 추천을 확인하세요.')+sub('출진 편성에서는 상대 성벽과 군사의 예측(적이 농성할 가능성이 높습니다 / 요격해 올 가능성이 높습니다)을 봅니다. 전투 중에는 선택한 부대의 전법을 쓰고, 전술 버튼으로 일제 사격·역습 돌격·전군 돌격을 펼칩니다(재사용 16초). 속도는 1×/2×로 바꿉니다.')+head('점령과 수비')+sub('점령한 도시에는 출진 부대가 주둔합니다. 성벽은 방어전, 특히 농성에서 피해를 크게 줄여 줍니다. 침공 예고가 뜨면 다음 달을 누르기 전에 병력을 보충하거나 휴전을 교섭하세요.')+head('장수 특기 18종')+Object.entries(effects).map(([k,v])=>'<p class="skill">'+tags([k])+' '+v+'</p>').join(''),btn('close','확인','primary'),S?'menu':'','tall')
 actions.endLoads=()=>{home();slots(false)}
 window.addEventListener('resize',()=>{if(mode==='world')centerMap(S.sel)})
